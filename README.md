@@ -113,6 +113,7 @@ Notes:
 - "✎ Edit" modal: search TMDB by title or `title (year)`; TMDB search returns both movies and TV series in every category, and clicking a result applies the matching details (movie or TV) plus art. "Fetch & Apply" accepts a TMDB URL or numeric ID (a `?language=es` URL also fetches localized metadata; a `/tv/` URL applies TV details). "Save name" only renames (movies via `/api/movie/rename`, series via `/api/series/rename`); "Save & Close" refreshes the detail view. Series Edit applies art and metadata to all episodes of the series. Google Images and direct image URLs are also supported.
 - Sort movies by title, year, or recently added.
 - Streaming: Favorites/Wishlist (add/remove), click to search. TMDB Watchlist shown if session ID configured.
+- Streaming: TMDB lists (Watchlist, Argentina, International, Series & TV Shows) are downloaded to `data/tmdb_lists/` (with details + images) via the "Update lists" button; the view reads from the local snapshot.
 - Streaming: embedded player opens in a new tab.
 - Grid view or split view (list + detail side by side), with left/right panel choice.
 - Tabs: Movies, Series, Streaming (Musicals merged into Movies).
