@@ -45,6 +45,7 @@ TMDB_CACHE_FILE = CACHE_DIR / "tmdb.json"
 DB_PATH = DATA_DIR / "movieplayer.db"
 IMAGES_DIR = CACHE_DIR / "images"
 PID_FILE = RUNTIME_DIR / "movie_player.pid"
+TMDB_LISTS_DIR = DATA_DIR / "tmdb_lists"
 
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".m4v", ".mpg", ".mpeg", ".wmv",
               ".flv", ".m2ts", ".mts", ".webm", ".ogv", ".ts", ".vob"}
@@ -159,6 +160,7 @@ def load_config():
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    TMDB_LISTS_DIR.mkdir(parents=True, exist_ok=True)
     THUMB_DIR.mkdir(parents=True, exist_ok=True)
     VTT_DIR.mkdir(parents=True, exist_ok=True)
     # persist defaults on first run
@@ -1992,6 +1994,77 @@ def remove_favorite(tmdb_id, media_type="movie"):
         conn.close()
 
 
+def sync_tmdb_lists():
+    """Download TMDB lists (watchlist + custom lists) with full details and images."""
+    TMDB_LISTS_DIR.mkdir(parents=True, exist_ok=True)
+    # watchlist
+    try:
+        items = tmdb_watchlist()
+        enriched = []
+        for m in items:
+            mt = m.get("media_type", "movie")
+            details = tmdb_details(m["id"]) if mt == "movie" else tmdb_details_tv(m["id"])
+            if details:
+                m = dict(m)
+                m.update({
+                    "overview": details.get("overview"),
+                    "genres": details.get("genres"),
+                    "runtime": details.get("runtime"),
+                    "director": details.get("director"),
+                    "cast": details.get("cast"),
+                    "country": details.get("country"),
+                    "rating": details.get("rating"),
+                    "poster_url": details.get("poster_url"),
+                    "backdrop_url": details.get("backdrop_url"),
+                    "poster_local": cache_image(details.get("poster_url")),
+                    "backdrop_local": cache_image(details.get("backdrop_url")),
+                    "trailer_key": details.get("trailer_key"),
+                })
+            enriched.append(m)
+        (TMDB_LISTS_DIR / "watchlist.json").write_text(json.dumps(enriched, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    # custom lists
+    for key, lid in (("argentina", "110700"), ("international", "109161"), ("series", "8701799")):
+        try:
+            items = tmdb_list(lid)
+            enriched = []
+            for m in items:
+                mt = m.get("media_type", "movie")
+                details = tmdb_details(m["id"]) if mt == "movie" else tmdb_details_tv(m["id"])
+                if details:
+                    m = dict(m)
+                    m.update({
+                        "overview": details.get("overview"),
+                        "genres": details.get("genres"),
+                        "runtime": details.get("runtime"),
+                        "director": details.get("director"),
+                        "cast": details.get("cast"),
+                        "country": details.get("country"),
+                        "rating": details.get("rating"),
+                        "poster_url": details.get("poster_url"),
+                        "backdrop_url": details.get("backdrop_url"),
+                        "poster_local": cache_image(details.get("poster_url")),
+                        "backdrop_local": cache_image(details.get("backdrop_url")),
+                        "trailer_key": details.get("trailer_key"),
+                    })
+                enriched.append(m)
+            (TMDB_LISTS_DIR / f"{key}.json").write_text(json.dumps(enriched, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+    return True
+
+
+def load_tmdb_list_local(key):
+    p = TMDB_LISTS_DIR / f"{key}.json"
+    if p.exists():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return None
+
+
 def tmdb_watchlist():
     key = (CFG.get("tmdb_api_key") or "").strip()
     sess = (CFG.get("tmdb_session_id") or "").strip()
@@ -2669,16 +2742,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json({"favorites": get_favorites()})
             return
         if path == "/api/streaming/watchlist":
-            self._json({"watchlist": tmdb_watchlist()})
+            local = load_tmdb_list_local("watchlist")
+            if local is not None:
+                self._json({"watchlist": local})
+            else:
+                self._json({"watchlist": tmdb_watchlist()})
             return
         if path == "/api/streaming/argentina":
-            self._json({"movies": tmdb_argentina_movies()})
+            local = load_tmdb_list_local("argentina")
+            if local is not None:
+                self._json({"movies": local})
+            else:
+                self._json({"movies": tmdb_list("110700")})
             return
         if path == "/api/streaming/international":
-            self._json({"movies": tmdb_international_movies()})
+            local = load_tmdb_list_local("international")
+            if local is not None:
+                self._json({"movies": local})
+            else:
+                self._json({"movies": tmdb_list("109161")})
             return
         if path == "/api/streaming/series":
-            self._json({"movies": tmdb_popular_tv()})
+            local = load_tmdb_list_local("series")
+            if local is not None:
+                self._json({"movies": local})
+            else:
+                self._json({"movies": tmdb_list("8701799")})
             return
         if path == "/api/streaming/search":
             q = urllib.parse.unquote(qs.get("q", [""])[0] or "")
@@ -2757,6 +2846,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception:
             data = {}
 
+        if path == "/api/streaming/update_lists":
+            try:
+                sync_tmdb_lists()
+                self._json({"ok": True})
+            except Exception as e:
+                self._json({"error": str(e)}, 500)
+            return
         if path == "/api/config":
             # update config (merge)
             for k, v in data.items():

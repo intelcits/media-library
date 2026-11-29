@@ -1731,6 +1731,14 @@ if (_sort) _sort.addEventListener("change", () => loadTmdbList());
   const el = document.getElementById(id);
   if (el) el.addEventListener("change", () => loadTmdbList());
 });
+const _sync = document.getElementById("tmdbSyncBtn");
+if (_sync) _sync.addEventListener("click", async () => {
+  _sync.disabled = true;
+  _sync.textContent = "Updating...";
+  try { await api("/api/streaming/update_lists", { method:"POST", headers:{"Content-Type":"application/json"}, body:"{}" }); await loadTmdbList(); } catch (e) { alert("Update failed: " + e.message); }
+  _sync.disabled = false;
+  _sync.textContent = "Update lists";
+});
 const _side = document.getElementById("tmdbListSideToggle");
 if (_side) _side.addEventListener("click", () => {
   const list = document.getElementById("streamList");
