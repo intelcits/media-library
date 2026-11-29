@@ -1992,76 +1992,12 @@ def remove_favorite(tmdb_id, media_type="movie"):
         conn.close()
 
 
-def tmdb_argentina_movies():
-    key = (CFG.get("tmdb_api_key") or "").strip()
-    if not key or not HAS_REQUESTS:
-        return []
-    try:
-        r = requests.get("https://api.themoviedb.org/3/discover/movie",
-                         params={"api_key": key, "region": "AR", "sort_by": "popularity.desc", "page": 1}, timeout=12)
-        out = []
-        for m in (r.json().get("results") or [])[:40]:
-            out.append({
-                "id": m.get("id"),
-                "title": m.get("title") or m.get("name"),
-                "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
-                "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
-                "media_type": "movie",
-            })
-        return out
-    except Exception:
-        return []
-
-
-def tmdb_international_movies():
-    key = (CFG.get("tmdb_api_key") or "").strip()
-    if not key or not HAS_REQUESTS:
-        return []
-    try:
-        r = requests.get("https://api.themoviedb.org/3/movie/popular",
-                         params={"api_key": key, "page": 1}, timeout=12)
-        out = []
-        for m in (r.json().get("results") or [])[:40]:
-            out.append({
-                "id": m.get("id"),
-                "title": m.get("title") or m.get("name"),
-                "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
-                "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
-                "media_type": "movie",
-            })
-        return out
-    except Exception:
-        return []
-
-
-def tmdb_popular_tv():
-    key = (CFG.get("tmdb_api_key") or "").strip()
-    if not key or not HAS_REQUESTS:
-        return []
-    try:
-        r = requests.get("https://api.themoviedb.org/3/tv/popular",
-                         params={"api_key": key, "page": 1}, timeout=12)
-        out = []
-        for m in (r.json().get("results") or [])[:40]:
-            out.append({
-                "id": m.get("id"),
-                "title": m.get("title") or m.get("name"),
-                "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
-                "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
-                "media_type": "tv",
-            })
-        return out
-    except Exception:
-        return []
-
-
 def tmdb_watchlist():
     key = (CFG.get("tmdb_api_key") or "").strip()
     sess = (CFG.get("tmdb_session_id") or "").strip()
     if not key or not sess or not HAS_REQUESTS:
         return []
     try:
-        # get account id
         r = requests.get("https://api.themoviedb.org/3/account", params={"api_key": key, "session_id": sess}, timeout=12)
         acc = r.json()
         acc_id = acc.get("id")
@@ -2083,6 +2019,54 @@ def tmdb_watchlist():
         return out
     except Exception:
         return []
+
+
+def tmdb_list(list_id):
+    key = (CFG.get("tmdb_api_key") or "").strip()
+    if not key or not HAS_REQUESTS or not list_id:
+        return []
+    out = []
+    page = 1
+    try:
+        while page <= 5:
+            r = requests.get(f"https://api.themoviedb.org/3/list/{list_id}",
+                             params={"api_key": key, "page": page}, timeout=12)
+            if r.status_code != 200:
+                break
+            data = r.json()
+            results = data.get("results") or data.get("items") or []
+            if not results:
+                break
+            for m in results:
+                mt = m.get("media_type")
+                if not mt:
+                    mt = "tv" if m.get("first_air_date") and not m.get("release_date") else "movie"
+                out.append({
+                    "id": m.get("id"),
+                    "title": m.get("title") or m.get("name"),
+                    "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
+                    "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
+                    "media_type": mt,
+                })
+            total = data.get("total_pages") or 1
+            if page >= total:
+                break
+            page += 1
+    except Exception:
+        pass
+    return out
+
+
+def tmdb_argentina_movies():
+    return tmdb_list("110700")
+
+
+def tmdb_international_movies():
+    return tmdb_list("109161")
+
+
+def tmdb_popular_tv():
+    return tmdb_list("8701799")
 
 
 def list_dirs(path):
