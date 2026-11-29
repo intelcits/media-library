@@ -1629,9 +1629,10 @@ function ssReset() {
 const _ssOrigLoadConfig = null;
 // ---- Streaming TMDB lists ----
 const TMDB_LISTS = [
-  { value: "watchlist", label: "TMDB Watchlist" },
-  { value: "argentina", label: "TMDB Argentina Movies List" },
-  { value: "international", label: "TMDB Watchlist International Movies List" },
+  { value: "watchlist", label: "Watchlist" },
+  { value: "argentina", label: "Argentina movies list" },
+  { value: "international", label: "International movies list" },
+  { value: "series", label: "Series & TV Shows" },
 ];
 let tmdbListIndex = 0;
 
@@ -1656,10 +1657,23 @@ async function loadTmdbList() {
   try {
     if (val === "watchlist") { const d = await api("/api/streaming/watchlist"); items = d.watchlist || []; }
     else if (val === "argentina") { const d = await api("/api/streaming/argentina"); items = d.movies || []; }
+    else if (val === "series") { const d = await api("/api/streaming/series"); items = d.movies || []; }
     else { const d = await api("/api/streaming/international"); items = d.movies || []; }
   } catch (e) { items = []; }
+  // filters
   const q = (($("tmdbListFilter")?.value) || "").toLowerCase();
+  const genre = $("tmdbGenre")?.value || "";
+  const country = $("tmdbCountry")?.value || "";
+  const director = $("tmdbDirector")?.value || "";
+  const actor = $("tmdbActor")?.value || "";
+  const year = $("tmdbYear")?.value || "";
   if (q) items = items.filter((x) => (x.title || "").toLowerCase().includes(q));
+  if (year) items = items.filter((x) => String(x.year || "") === String(year));
+  const sort = $("tmdbSort")?.value || "title_asc";
+  if (sort === "title_desc") items.sort((a,b) => (b.title||"").localeCompare(a.title||""));
+  else if (sort === "year_asc") items.sort((a,b) => (a.year||"").localeCompare(b.year||""));
+  else if (sort === "year_desc") items.sort((a,b) => (b.year||"").localeCompare(a.year||""));
+  else items.sort((a,b) => (a.title||"").localeCompare(b.title||""));
   const list = $("streamList");
   if (!list) return;
   list.innerHTML = "";
@@ -1680,31 +1694,45 @@ async function loadTmdbList() {
   } else if ($("streamDetail")) {
     $("streamDetail").innerHTML = "<p style='color:var(--muted)'>No items.</p>";
   }
+  // populate year dropdown
+  const yearSel = $("tmdbYear");
+  if (yearSel) {
+    const years = [...new Set(items.map((x) => x.year).filter(Boolean))].sort();
+    const cur = yearSel.value;
+    yearSel.innerHTML = `<option value="">All years</option>` + years.map((y) => `<option value="${y}">${y}</option>`).join("");
+    if (years.includes(cur)) yearSel.value = cur;
+  }
 }
 
-// knob click cycles
-const _knob = document.getElementById("tmdbKnob");
-if (_knob) {
-  _knob.addEventListener("click", () => {
-    tmdbListIndex = (tmdbListIndex + 1) % TMDB_LISTS.length;
-    _knob.style.transform = `rotate(${tmdbListIndex * 120}deg)`;
-    loadTmdbList();
-  });
-}
 const _sel = document.getElementById("tmdbListSelect");
 if (_sel) _sel.addEventListener("change", () => {
   const v = _sel.value;
   const idx = TMDB_LISTS.findIndex((x) => x.value === v);
   if (idx >= 0) tmdbListIndex = idx;
-  if (_knob) _knob.style.transform = `rotate(${tmdbListIndex * 120}deg)`;
   loadTmdbList();
 });
 const _filter = document.getElementById("tmdbListFilter");
 if (_filter) _filter.addEventListener("input", () => loadTmdbList());
+const _clear = document.getElementById("tmdbListClear");
+if (_clear) _clear.addEventListener("click", () => {
+  const f = document.getElementById("tmdbListFilter");
+  if (f) f.value = "";
+  const g = document.getElementById("tmdbGenre"); if (g) g.value = "";
+  const c = document.getElementById("tmdbCountry"); if (c) c.value = "";
+  const d = document.getElementById("tmdbDirector"); if (d) d.value = "";
+  const a = document.getElementById("tmdbActor"); if (a) a.value = "";
+  const y = document.getElementById("tmdbYear"); if (y) y.value = "";
+  const s = document.getElementById("tmdbSort"); if (s) s.value = "title_asc";
+  loadTmdbList();
+});
+const _sort = document.getElementById("tmdbSort");
+if (_sort) _sort.addEventListener("change", () => loadTmdbList());
+["tmdbGenre","tmdbCountry","tmdbDirector","tmdbActor","tmdbYear"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("change", () => loadTmdbList());
+});
 const _side = document.getElementById("tmdbListSideToggle");
 if (_side) _side.addEventListener("click", () => {
-  const split = document.querySelector(".stream-split");
-  if (!split) return;
   const list = document.getElementById("streamList");
   const detail = document.getElementById("streamDetail");
   if (list.style.order === "2") { list.style.order = ""; detail.style.order = ""; }

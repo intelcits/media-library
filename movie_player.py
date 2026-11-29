@@ -2034,6 +2034,27 @@ def tmdb_international_movies():
         return []
 
 
+def tmdb_popular_tv():
+    key = (CFG.get("tmdb_api_key") or "").strip()
+    if not key or not HAS_REQUESTS:
+        return []
+    try:
+        r = requests.get("https://api.themoviedb.org/3/tv/popular",
+                         params={"api_key": key, "page": 1}, timeout=12)
+        out = []
+        for m in (r.json().get("results") or [])[:40]:
+            out.append({
+                "id": m.get("id"),
+                "title": m.get("title") or m.get("name"),
+                "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
+                "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
+                "media_type": "tv",
+            })
+        return out
+    except Exception:
+        return []
+
+
 def tmdb_watchlist():
     key = (CFG.get("tmdb_api_key") or "").strip()
     sess = (CFG.get("tmdb_session_id") or "").strip()
@@ -2671,6 +2692,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/api/streaming/international":
             self._json({"movies": tmdb_international_movies()})
+            return
+        if path == "/api/streaming/series":
+            self._json({"movies": tmdb_popular_tv()})
             return
         if path == "/api/streaming/search":
             q = urllib.parse.unquote(qs.get("q", [""])[0] or "")
