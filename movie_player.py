@@ -2067,33 +2067,6 @@ def tmdb_international_movies():
 
 def tmdb_popular_tv():
     return tmdb_list("8701799")
-    key = (CFG.get("tmdb_api_key") or "").strip()
-    sess = (CFG.get("tmdb_session_id") or "").strip()
-    if not key or not sess or not HAS_REQUESTS:
-        return []
-    try:
-        # get account id
-        r = requests.get("https://api.themoviedb.org/3/account", params={"api_key": key, "session_id": sess}, timeout=12)
-        acc = r.json()
-        acc_id = acc.get("id")
-        if not acc_id:
-            return []
-        out = []
-        for mt in ("movies", "tv"):
-            endpoint = "movies" if mt == "movies" else "tv"
-            r = requests.get(f"https://api.themoviedb.org/3/account/{acc_id}/watchlist/{endpoint}",
-                             params={"api_key": key, "session_id": sess, "sort_by": "created_at.desc"}, timeout=12)
-            for m in (r.json().get("results") or [])[:40]:
-                out.append({
-                    "id": m.get("id"),
-                    "title": m.get("title") or m.get("name"),
-                    "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
-                    "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
-                    "media_type": "movie" if mt == "movies" else "tv",
-                })
-        return out
-    except Exception:
-        return []
 
 
 def list_dirs(path):
