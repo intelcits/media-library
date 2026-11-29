@@ -180,23 +180,32 @@
       <div class="stream-col">
         <div class="tmdb-selector">
           <div class="selector-title">TMDB LIST</div>
-          <div class="knob-wrap">
-            <div id="tmdbKnob" class="tmdb-knob" title="Click to rotate"></div>
-          </div>
           <div id="tmdbSelectedLabel" class="selector-label">TMDB Watchlist</div>
-          <div class="selector-hint">Click to rotate</div>
         </div>
       </div>
     </div>
     <div class="streaming-lists">
       <div class="list-toolbar">
         <select id="tmdbListSelect" class="btn">
-          <option value="watchlist">TMDB Watchlist</option>
-          <option value="argentina">TMDB Argentina Movies List</option>
-          <option value="international">TMDB Watchlist International Movies List</option>
+          <option value="watchlist">Watchlist</option>
+          <option value="argentina">Argentina movies list</option>
+          <option value="international">International movies list</option>
+          <option value="series">Series & TV Shows</option>
         </select>
+        <select id="tmdbSort">
+          <option value="title_asc">Title A→Z</option>
+          <option value="title_desc">Title Z→A</option>
+          <option value="year_asc">Year ↑</option>
+          <option value="year_desc">Year ↓</option>
+        </select>
+        <select id="tmdbGenre"><option value="">All genres</option></select>
+        <select id="tmdbCountry"><option value="">All countries</option></select>
+        <select id="tmdbDirector"><option value="">All directors</option></select>
+        <select id="tmdbActor"><option value="">All actors</option></select>
+        <select id="tmdbYear"><option value="">All years</option></select>
+        <input id="tmdbListFilter" type="search" placeholder="Search..." class="btn" />
+        <button id="tmdbListClear" class="btn small">Clear</button>
         <button id="tmdbListSideToggle" class="btn small">Split: Left/Right</button>
-        <input id="tmdbListFilter" type="search" placeholder="Filter..." class="btn" />
       </div>
       <div class="split-view stream-split">
         <div id="streamList" class="split-list"></div>
