@@ -47,8 +47,11 @@
     </div>
   </nav>
   <div id="weatherWidget" class="weather-widget" title="Clima actual de CABA, Buenos Aires">
-    <span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span>
-    <span class="weather-copy"><span id="weatherDate">--/--/----</span><span id="weatherTime">--:--</span><span id="weatherTemp">-- °C</span><small>CABA</small></span>
+    <div class="weather-copy">
+      <div class="weather-line weather-date"><span id="weatherDate">--/--/----</span><span id="weatherTime">--:--</span></div>
+      <div class="weather-line weather-temp"><span id="weatherTemp">-- °C</span><span id="weatherIcon" class="weather-icon" aria-hidden="true">☀️</span></div>
+      <div class="weather-line weather-city"><small>CABA</small></div>
+    </div>
   </div>
   <div class="top-controls">
     <button id="settingsBtn" class="btn utility-control utility-switch utility-settings" title="Settings"><span class="utility-face"><img src="/static/img/settings.svg" alt="Settings" /></span></button>
