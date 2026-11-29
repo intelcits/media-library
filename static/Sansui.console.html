@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consola Integrada Estilo Sansui AU/TU</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@600;700&display=swap');
+
+  :root {
+    --amber-glow: #ffae00;
+    --amber-dim: #5c3d00;
+    --chassis-top: #2b2b2b;
+    --chassis-mid: #1a1a1a;
+    --chassis-bot: #0d0d0d;
+    --gold-trim: #b8860b;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    background-color: #0b0b0b;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 20px;
+    font-family: 'Rajdhani', sans-serif;
+    color: #ccc;
+  }
+
+  /* ==========================================================================
+     1. CHASIS PRINCIPAL DE ALUMINIO NEGRO CEPILLADO (ESTILO SANSUI SERIE AU/TU)
+     ========================================================================== */
+  .sansui-rack {
+    background: linear-gradient(180deg, var(--chassis-top) 0%, var(--chassis-mid) 15%, #141414 85%, var(--chassis-bot) 100%);
+    border-top: 2px solid #555;
+    border-bottom: 4px solid #000;
+    border-left: 2px solid #333;
+    border-right: 2px solid #333;
+    border-radius: 5px;
+    padding: 28px 36px 32px;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    position: relative;
+    max-width: 1080px;
+    width: 100%;
+  }
+
+  /* Filete dorado superior e inferior característico */
+  .sansui-rack::before,
+  .sansui-rack::after {
+    content: "";
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold-trim), transparent);
+    opacity: 0.65;
+  }
+  .sansui-rack::before { top: 10px; }
+  .sansui-rack::after  { bottom: 10px; }
+
+  /* Cabecera con marca y estado */
+  .rack-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #262626;
+    padding-bottom: 10px;
+  }
+
+  .brand-logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    color: #e0e0e0;
+    text-shadow: 0 2px 4px #000;
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    letter-spacing: 2.5px;
+    color: #888;
+    text-transform: uppercase;
+  }
+
+  /* Distribución en 3 columnas para los módulos */
+  .rack-modules {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 32px;
+    align-items: center;
+  }
+
+  @media (max-width: 920px) {
+    .rack-modules {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+
+  .module-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 18px;
+    border: 1px solid #252525;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.25);
+    width: 100%;
+  }
+
+  .module-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: #777;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    user-select: none;
+  }
+
+  /* ==========================================================================
+     2. MÓDULO IZQUIERDO: BOTONES PUSH ON/OFF + VÚMETROS SANSUI
+     ========================================================================== */
+  .vu-section {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    align-items: center;
+    width: 100%;
+  }
+
+  /* Ventana doble de Vúmetros */
+  .vu-housing {
+    display: flex;
+    gap: 12px;
+    padding: 10px 12px;
+    background: #080808;
+    border: 2px solid #303030;
+    border-radius: 4px;
+    box-shadow: inset 0 4px 12px #000, 0 2px 4px rgba(0,0,0,0.8);
+  }
+
+  .vu-meter {
+    position: relative;
+    width: 132px;
+    height: 76px;
+    background: radial-gradient(ellipse at 50% 85%, #2b1d08 0%, #140d03 70%, #090602 100%);
+    border: 1px solid #3a2a12;
+    border-radius: 3px;
+    overflow: hidden;
+    transition: all 0.35s ease;
+    box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.95);
+  }
+
+  /* Estado iluminado de los vúmetros */
+  .vu-housing.is-lit .vu-meter {
+    background: radial-gradient(ellipse at 50% 85%, #ffb732 0%, #c97a00 55%, #5c3200 100%);
+    border-color: #ffae00;
+    box-shadow: inset 0 0 18px rgba(255, 200, 80, 0.65), 0 0 12px rgba(255, 166, 0, 0.35);
+  }
+
+  /* Escala graduada SVG del vúmetro */
+  .vu-scale {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .vu-scale text {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 8px;
+    fill: #554422;
+    transition: fill 0.3s ease;
+  }
+  .vu-scale text.danger { fill: #662222; }
+
+  .vu-housing.is-lit .vu-scale text { fill: #1a1000; }
+  .vu-housing.is-lit .vu-scale text.danger { fill: #b30000; }
+
+  .vu-scale path,
+  .vu-scale line {
+    stroke: #554422;
+    transition: stroke 0.3s ease;
+  }
+  .vu-scale path.danger-arc { stroke: #662222; }
+
+  .vu-housing.is-lit .vu-scale path,
+  .vu-housing.is-lit .vu-scale line { stroke: #1a1000; }
+  .vu-housing.is-lit .vu-scale path.danger-arc { stroke: #c40000; }
+
+  /* Aguja física del vúmetro */
+  .vu-needle {
+    position: absolute;
+    bottom: -14px;
+    left: 50%;
+    width: 2px;
+    height: 68px;
+    background: #1a1a1a;
+    transform-origin: bottom center;
+    transform: translateX(-50%) rotate(-42deg);
+    transition: transform 0.12s ease-out;
+    z-index: 2;
+    box-shadow: 1px 0 2px rgba(0,0,0,0.5);
+  }
+
+  /* Cubierta inferior de la aguja */
+  .vu-cap {
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 34px;
+    height: 20px;
+    background: #141414;
+    border-top: 1px solid #333;
+    border-radius: 50% 50% 0 0;
+    z-index: 3;
+  }
+
+  /* Reflejo de cristal */
+  .vu-glass {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.12) 0%, transparent 45%);
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  /* Fila de pulsadores ON/OFF estilo Sansui (Power, VU Light, Loudness) */
+  .push-bank {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+  }
+
+  .push-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .push-unit input {
+    display: none;
+  }
+
+  .push-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: #777;
+    text-transform: uppercase;
+  }
+
+  /* LED piloto sobre cada pulsador */
+  .pilot-led {
+    width: 14px;
+    height: 4px;
+    border-radius: 1px;
+    background: #241800;
+    border: 1px solid #111;
+    transition: all 0.2s ease;
+  }
+
+  .push-unit input:checked ~ .pilot-led {
+    background: var(--amber-glow);
+    box-shadow: 0 0 8px var(--amber-glow), 0 0 14px #ff8800;
+  }
+
+  .push-unit.power-btn input:checked ~ .pilot-led {
+    background: #ff3b30;
+    box-shadow: 0 0 8px #ff3b30, 0 0 14px #ff0000;
+  }
+
+  /* Tecla rectangular metálica */
+  .push-cap {
+    width: 36px;
+    height: 22px;
+    background: linear-gradient(180deg, #4a4a4a 0%, #262626 50%, #181818 100%);
+    border: 1px solid #0a0a0a;
+    border-top: 1px solid #666;
+    border-radius: 2px;
+    box-shadow: 0 4px 5px rgba(0, 0, 0, 0.9), inset 0 1px 1px rgba(255,255,255,0.2);
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    position: relative;
+  }
+
+  .push-unit input:checked ~ .push-cap {
+    transform: translateY(2px);
+    background: linear-gradient(180deg, #2e2e2e 0%, #1c1c1c 100%);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), inset 0 2px 4px rgba(0,0,0,0.8);
+  }
+
+  /* ==========================================================================
+     3. MÓDULO CENTRAL: PERILLA SELECTORA ROTATIVA (DE knob_example.html)
+     ========================================================================== */
+  .dial-area {
+    position: relative;
+    width: 320px;
+    height: 195px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+  }
+
+  .dial-area input[type="radio"] {
+    display: none;
+  }
+
+  .dial-label {
+    position: absolute;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: #555;
+    text-transform: uppercase;
+    padding: 4px 9px;
+    border-radius: 2px;
+    background: #101010;
+    border: 1px solid #2a2a2a;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    user-select: none;
+    z-index: 2;
+    white-space: nowrap;
+  }
+
+  .dial-label:hover {
+    border-color: #444;
+    color: #888;
+  }
+
+  .label-movies    { right: 235px; bottom: 58px; }
+  .label-series    { top: 0; left: 50%; transform: translateX(-50%); }
+  .label-streaming { left: 235px; bottom: 58px; }
+
+  .tick {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #333;
+    box-shadow: inset 0 1px 2px #000;
+    transition: all 0.25s ease;
+  }
+
+  .tick-movies    { right: 220px; bottom: 68px; }
+  .tick-series    { top: 36px; left: 50%; transform: translateX(-50%); }
+  .tick-streaming { left: 220px; bottom: 68px; }
+
+  .knob-bezel {
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #050505 60%, #2a2a2a 100%);
+    box-shadow: inset 0 4px 10px rgba(0,0,0,0.95), 0 1px 1px rgba(255,255,255,0.1);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    margin-bottom: 6px;
+    cursor: pointer;
+  }
+
+  .knob {
+    width: 104px;
+    height: 104px;
+    border-radius: 50%;
+    background:
+      repeating-conic-gradient(from 0deg, #1f1f1f 0deg 3deg, #2d2d2d 3deg 6deg),
+      radial-gradient(circle at 30% 30%, #4a4a4a, #141414);
+    box-shadow:
+      0 12px 20px rgba(0, 0, 0, 0.9),
+      inset 0 2px 3px rgba(255, 255, 255, 0.25),
+      inset 0 -3px 6px rgba(0, 0, 0, 0.8);
+    position: relative;
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .knob::before {
+    content: "";
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #2c2c2c 0%, #151515 100%);
+    border: 1px solid #3d3d3d;
+    box-shadow: inset 0 1px 2px rgba(255,255,255,0.15);
+  }
+
+  .knob-pointer {
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 20px;
+    background: var(--amber-glow);
+    border-radius: 2px;
+    box-shadow: 0 0 8px rgba(255, 174, 0, 0.9);
+  }
+
+  #pos-movies:checked ~ .knob-bezel .knob    { transform: rotate(-55deg); }
+  #pos-series:checked ~ .knob-bezel .knob    { transform: rotate(0deg); }
+  #pos-streaming:checked ~ .knob-bezel .knob { transform: rotate(55deg); }
+
+  .sansui-rack.power-on #pos-movies:checked ~ .label-movies,
+  .sansui-rack.power-on #pos-series:checked ~ .label-series,
+  .sansui-rack.power-on #pos-streaming:checked ~ .label-streaming {
+    color: var(--amber-glow);
+    border-color: #ff9900;
+    background: #1f1605;
+    box-shadow: 0 0 12px rgba(255, 166, 0, 0.5), inset 0 0 6px rgba(255, 166, 0, 0.3);
+    text-shadow: 0 0 8px rgba(255, 174, 0, 0.9);
+  }
+
+  .sansui-rack.power-on #pos-movies:checked ~ .tick-movies,
+  .sansui-rack.power-on #pos-series:checked ~ .tick-series,
+  .sansui-rack.power-on #pos-streaming:checked ~ .tick-streaming {
+    background: var(--amber-glow);
+    box-shadow: 0 0 8px var(--amber-glow);
+  }
+
+  /* ==========================================================================
+     4. MÓDULO DERECHO: PALANCAS TOGGLE ON/OFF (DE switch_example.html)
+     ========================================================================== */
+  .switches-bank {
+    display: flex;
+    gap: 24px;
+    justify-content: center;
+  }
+
+  .switch-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 84px;
+  }
+
+  .channel-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: #555;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    padding: 4px 6px;
+    border-radius: 2px;
+    background: #101010;
+    border: 1px solid #2a2a2a;
+    transition: all 0.25s ease;
+    user-select: none;
+  }
+
+  .pos-text {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: #888;
+    margin: 3px 0;
+    user-select: none;
+  }
+
+  .toggle-wrapper {
+    position: relative;
+    width: 40px;
+    height: 68px;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .toggle-wrapper input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+  }
+
+  .hex-nut {
+    width: 30px;
+    height: 30px;
+    background: linear-gradient(135deg, #e0e0e0 0%, #8c8c8c 50%, #4a4a4a 100%);
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.8);
+    position: relative;
+  }
+
+  .socket {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #000 40%, #333 100%);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.9);
+  }
+
+  .lever {
+    position: absolute;
+    width: 9px;
+    height: 30px;
+    background: linear-gradient(90deg, #999 0%, #fff 40%, #777 80%, #444 100%);
+    border-radius: 4px;
+    top: 34px;
+    transform-origin: top center;
+    box-shadow: 0 6px 8px rgba(0, 0, 0, 0.85), inset 0 -2px 3px rgba(0,0,0,0.5);
+    transition: all 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+    pointer-events: none;
+  }
+
+  .lever::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    left: -1px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffffff, #888888 60%, #333333 100%);
+  }
+
+  .toggle-wrapper input:checked ~ .lever {
+    top: 4px;
+    box-shadow: 0 -4px 8px rgba(0, 0, 0, 0.7), inset 0 2px 3px rgba(255,255,255,0.6);
+  }
+
+  .toggle-wrapper input:checked ~ .lever::after {
+    bottom: auto;
+    top: -2px;
+  }
+
+  .sansui-rack.power-on .switch-unit:has(input:checked) .channel-label {
+    color: var(--amber-glow);
+    border-color: #ff9900;
+    background: #1f1605;
+    box-shadow: 0 0 12px rgba(255, 166, 0, 0.5), inset 0 0 6px rgba(255, 166, 0, 0.3);
+    text-shadow: 0 0 8px rgba(255, 174, 0, 0.9);
+  }
+
+  .sansui-rack.power-on .switch-unit:has(input:checked) .pos-on {
+    color: var(--amber-glow);
+    text-shadow: 0 0 5px rgba(255, 174, 0, 0.7);
+  }
+
+  .switch-unit:not(:has(input:checked)) .pos-off {
+    color: #ccc;
+  }
+</style>
+</head>
+<body>
+
+<div class="sansui-rack power-on" id="sansuiRack">
+  
+  <!-- CABECERA DEL EQUIPO -->
+  <div class="rack-header">
+    <div class="brand-logo">SANSUI <span style="font-size:12px; color:#b8860b;">AU-919</span></div>
+    <div class="brand-sub">INTEGRATED STEREO CONTROL CONSOLE</div>
+  </div>
+
+  <!-- CONTENIDO DE 3 MÓDULOS -->
+  <div class="rack-modules">
+
+    <!-- MÓDULO 1: VÚMETROS Y BOTONES ON/OFF -->
+    <div class="module-box">
+      <div class="module-title">POWER &amp; VU METERS</div>
+      <div class="vu-section">
+        
+        <!-- Vúmetros Duales L / R -->
+        <div class="vu-housing is-lit" id="vuHousing">
+          <!-- Canal L -->
+          <div class="vu-meter">
+            <svg class="vu-scale" viewBox="0 0 132 76">
+              <path d="M 18 46 A 54 54 0 0 1 92 34" fill="none" stroke-width="1.5"/>
+              <path class="danger-arc" d="M 92 34 A 54 54 0 0 1 114 46" fill="none" stroke-width="2.5"/>
+              <text x="15" y="38">-20</text>
+              <text x="38" y="28">-10</text>
+              <text x="64" y="24">-3</text>
+              <text x="88" y="26">0</text>
+              <text class="danger" x="105" y="36">+3</text>
+              <text x="10" y="68" style="font-size:9px;">L - VU</text>
+            </svg>
+            <div class="vu-needle" id="needleL"></div>
+            <div class="vu-cap"></div>
+            <div class="vu-glass"></div>
+          </div>
+
+          <!-- Canal R -->
+          <div class="vu-meter">
+            <svg class="vu-scale" viewBox="0 0 132 76">
+              <path d="M 18 46 A 54 54 0 0 1 92 34" fill="none" stroke-width="1.5"/>
+              <path class="danger-arc" d="M 92 34 A 54 54 0 0 1 114 46" fill="none" stroke-width="2.5"/>
+              <text x="15" y="38">-20</text>
+              <text x="38" y="28">-10</text>
+              <text x="64" y="24">-3</text>
+              <text x="88" y="26">0</text>
+              <text class="danger" x="105" y="36">+3</text>
+              <text x="10" y="68" style="font-size:9px;">R - VU</text>
+            </svg>
+            <div class="vu-needle" id="needleR"></div>
+            <div class="vu-cap"></div>
+            <div class="vu-glass"></div>
+          </div>
+        </div>
+
+        <!-- Botones Pulsadores ON/OFF -->
+        <div class="push-bank">
+          <label class="push-unit power-btn" title="Encendido general">
+            <input type="checkbox" id="btnPower" checked>
+            <span class="pilot-led"></span>
+            <div class="push-cap"></div>
+            <span class="push-label">POWER</span>
+          </label>
+
+          <label class="push-unit" title="Iluminación y activación de Vúmetros">
+            <input type="checkbox" id="btnVuMeter" checked>
+            <span class="pilot-led"></span>
+            <div class="push-cap"></div>
+            <span class="push-label">VU METER</span>
+          </label>
+
+          <label class="push-unit" title="Refuerzo de graves/agudos (aumenta excursión de aguja)">
+            <input type="checkbox" id="btnLoudness">
+            <span class="pilot-led"></span>
+            <div class="push-cap"></div>
+            <span class="push-label">LOUDNESS</span>
+          </label>
+
+          <label class="push-unit" title="Silenciar señal de vúmetros">
+            <input type="checkbox" id="btnMuting">
+            <span class="pilot-led"></span>
+            <div class="push-cap"></div>
+            <span class="push-label">MUTING</span>
+          </label>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- MÓDULO 2: SELECTOR ROTATIVO -->
+    <div class="module-box">
+      <div class="module-title">SOURCE SELECTOR</div>
+      <div class="dial-area">
+        <input type="radio" name="source" id="pos-movies">
+        <input type="radio" name="source" id="pos-series" checked>
+        <input type="radio" name="source" id="pos-streaming">
+
+        <label for="pos-movies" class="dial-label label-movies">MOVIES</label>
+        <label for="pos-series" class="dial-label label-series">SERIES</label>
+        <label for="pos-streaming" class="dial-label label-streaming">STREAMING</label>
+
+        <div class="tick tick-movies"></div>
+        <div class="tick tick-series"></div>
+        <div class="tick tick-streaming"></div>
+
+        <div class="knob-bezel" id="knob-click" title="Clic para girar selector">
+          <div class="knob">
+            <div class="knob-pointer"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MÓDULO 3: INTERRUPTORES DE PALANCA -->
+    <div class="module-box">
+      <div class="module-title">CHANNEL FILTERS</div>
+      <div class="switches-bank">
+        
+        <div class="switch-unit">
+          <div class="channel-label">MOVIES</div>
+          <span class="pos-text pos-on">ON</span>
+          <label class="toggle-wrapper">
+            <input type="checkbox" name="sw_movies">
+            <div class="hex-nut"><div class="socket"></div></div>
+            <div class="lever"></div>
+          </label>
+          <span class="pos-text pos-off">OFF</span>
+        </div>
+
+        <div class="switch-unit">
+          <div class="channel-label">SERIES</div>
+          <span class="pos-text pos-on">ON</span>
+          <label class="toggle-wrapper">
+            <input type="checkbox" name="sw_series" checked>
+            <div class="hex-nut"><div class="socket"></div></div>
+            <div class="lever"></div>
+          </label>
+          <span class="pos-text pos-off">OFF</span>
+        </div>
+
+        <div class="switch-unit">
+          <div class="channel-label">STREAMING</div>
+          <span class="pos-text pos-on">ON</span>
+          <label class="toggle-wrapper">
+            <input type="checkbox" name="sw_streaming">
+            <div class="hex-nut"><div class="socket"></div></div>
+            <div class="lever"></div>
+          </label>
+          <span class="pos-text pos-off">OFF</span>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // 1. Giro de perilla selectora al hacer clic
+  const radios = document.querySelectorAll('input[name="source"]');
+  const knob = document.getElementById('knob-click');
+  knob.addEventListener('click', () => {
+    const currentIndex = Array.from(radios).findIndex(r => r.checked);
+    const nextIndex = (currentIndex + 1) % radios.length;
+    radios[nextIndex].checked = true;
+  });
+
+  // 2. Lógica de Power, Vúmetros y animación de agujas
+  const rack = document.getElementById('sansuiRack');
+  const vuHousing = document.getElementById('vuHousing');
+  const btnPower = document.getElementById('btnPower');
+  const btnVuMeter = document.getElementById('btnVuMeter');
+  const btnLoudness = document.getElementById('btnLoudness');
+  const btnMuting = document.getElementById('btnMuting');
+  const needleL = document.getElementById('needleL');
+  const needleR = document.getElementById('needleR');
+
+  function updateSystemState() {
+    const isPowerOn = btnPower.checked;
+    const isVuOn = btnVuMeter.checked;
+
+    rack.classList.toggle('power-on', isPowerOn);
+    vuHousing.classList.toggle('is-lit', isPowerOn && isVuOn);
+
+    if (!isPowerOn || !isVuOn) {
+      needleL.style.transform = 'translateX(-50%) rotate(-42deg)';
+      needleR.style.transform = 'translateX(-50%) rotate(-42deg)';
+    }
+  }
+
+  btnPower.addEventListener('change', updateSystemState);
+  btnVuMeter.addEventListener('change', updateSystemState);
+
+  // Simulación de señal de audio en las agujas de los vúmetros
+  setInterval(() => {
+    if (!btnPower.checked || !btnVuMeter.checked || btnMuting.checked) {
+      needleL.style.transform = 'translateX(-50%) rotate(-42deg)';
+      needleR.style.transform = 'translateX(-50%) rotate(-42deg)';
+      return;
+    }
+
+    const boost = btnLoudness.checked ? 18 : 0;
+    const baseLevel = -15 + Math.random() * 45 + boost;
+    const angleL = Math.min(42, Math.max(-42, baseLevel + (Math.random() * 10 - 5)));
+    const angleR = Math.min(42, Math.max(-42, baseLevel + (Math.random() * 10 - 5)));
+
+    needleL.style.transform = `translateX(-50%) rotate(${angleL}deg)`;
+    needleR.style.transform = `translateX(-50%) rotate(${angleR}deg)`;
+  }, 160);
+</script>
+
+</body>
+</html>

@@ -161,21 +161,48 @@
 
   <!-- Streaming view -->
   <section id="streamingView" class="hidden">
-    <div class="streaming-search">
-      <input id="streamQuery" type="search" placeholder="Search movie or TV show..." />
-      <button id="streamSearchBtn" class="btn primary">Search</button>
+    <div class="streaming-layout">
+      <div class="stream-col">
+        <div class="streaming-search">
+          <input id="streamQuery" type="search" placeholder="Search movie or TV show..." />
+          <button id="streamSearchBtn" class="btn primary">Search</button>
+        </div>
+        <div id="streamProgress" class="stream-progress">
+          <div class="spinner"></div>
+          <span>Searching streaming sites…</span>
+        </div>
+        <div id="streamPlayer" class="stream-player hidden"></div>
+        <h3>Search Results</h3>
+        <div id="streamResults" class="stream-results"></div>
+        <h3>My Wishlist</h3>
+        <div id="wishlistResults" class="stream-results"></div>
+      </div>
+      <div class="stream-col">
+        <div class="tmdb-selector">
+          <div class="selector-title">TMDB LIST</div>
+          <div class="knob-wrap">
+            <div id="tmdbKnob" class="tmdb-knob" title="Click to rotate"></div>
+          </div>
+          <div id="tmdbSelectedLabel" class="selector-label">TMDB Watchlist</div>
+          <div class="selector-hint">Click to rotate</div>
+        </div>
+      </div>
     </div>
-    <div id="streamProgress" class="stream-progress">
-      <div class="spinner"></div>
-      <span>Searching streaming sites…</span>
+    <div class="streaming-lists">
+      <div class="list-toolbar">
+        <select id="tmdbListSelect" class="btn">
+          <option value="watchlist">TMDB Watchlist</option>
+          <option value="argentina">TMDB Argentina Movies List</option>
+          <option value="international">TMDB Watchlist International Movies List</option>
+        </select>
+        <button id="tmdbListSideToggle" class="btn small">Split: Left/Right</button>
+        <input id="tmdbListFilter" type="search" placeholder="Filter..." class="btn" />
+      </div>
+      <div class="split-view stream-split">
+        <div id="streamList" class="split-list"></div>
+        <div id="streamDetail" class="split-detail"></div>
+      </div>
     </div>
-    <div id="streamPlayer" class="stream-player hidden"></div>
-    <h3>My Wishlist</h3>
-    <div id="wishlistResults" class="stream-results"></div>
-    <h3>Search Results</h3>
-    <div id="streamResults" class="stream-results"></div>
-    <h3>TMDB Watchlist</h3>
-    <div id="tmdbWatchlist" class="stream-results"></div>
     <div class="stream-sites-columns">
       <section class="stream-sites">
         <div class="stream-sites-heading">
@@ -190,8 +217,8 @@
       <section class="stream-sites stream-custom-sites">
         <div class="stream-sites-heading">
           <div>
-            <h3>Mis sitios</h3>
-            <p>Agrega tus propios sitios o mirrors.</p>
+            <h3>Recommended Sites</h3>
+            <p>Sitios recomendados.</p>
           </div>
         </div>
         <form id="customSiteForm" class="custom-site-form">
