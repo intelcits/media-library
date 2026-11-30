@@ -1636,11 +1636,14 @@ let tmdbListIndex = 0;
 function renderStreamDetail(m, container) {
   if (!container) return;
   const poster = imgUrl(m, "poster") || m.poster || "";
-  const backdrop = imgUrl(m, "backdrop") || m.backdrop_url || "";
+  const backdrop = imgUrl(m, "backdrop") || m.backdrop_url || imgUrl(m, "poster") || m.poster || "";
   const genres = (m.genres || []).join(", ");
   const cast = (m.cast || []).slice(0, 12).join(", ");
+  container.style.backgroundImage = backdrop ? `url(${backdrop})` : "";
+  container.style.backgroundSize = "cover";
+  container.style.backgroundPosition = "center";
   container.innerHTML = `
-    ${backdrop ? `<div class="sd-backdrop" style="background-image:url('${backdrop}')"></div>` : ""}
+    <div class="sd-overlay">
     <div class="sd-title">${escapeHtml(m.title || "")}</div>
     <div class="sd-meta">${m.year || ""}${m.rating ? " · ★ " + Number(m.rating).toFixed(1) : ""}${m.runtime ? " · " + m.runtime + " min" : ""}</div>
     ${genres ? `<div class="sd-meta">${escapeHtml(genres)}</div>` : ""}
@@ -1650,7 +1653,8 @@ function renderStreamDetail(m, container) {
     ${m.overview ? `<p class="sd-overview">${escapeHtml(m.overview)}</p>` : ""}
     ${cast ? `<div class="sd-line"><strong>Cast:</strong> ${escapeHtml(cast)}</div>` : ""}
     ${m.trailer_key ? `<div class="sd-trailer"><iframe src="https://www.youtube.com/embed/${m.trailer_key}" allowfullscreen></iframe></div>` : ""}
-    <div><button class="btn small" id="streamDetailSearch">Search streaming</button></div>`;
+    <div><button class="btn small" id="streamDetailSearch">Search streaming</button></div>
+    </div>`;
   const btn = container.querySelector("#streamDetailSearch");
   if (btn) btn.onclick = () => { $("streamQuery").value = m.title || ""; $("streamSearchBtn").click(); };
 }
@@ -1677,7 +1681,7 @@ async function loadTmdbList() {
   let items = allItems.filter((x) => {
     if (q && !(x.title || "").toLowerCase().includes(q)) return false;
     if (genre && !(x.genres || []).includes(genre)) return false;
-    if (country && !(x.country || "").toLowerCase().includes(country.toLowerCase())) return false;
+    if (country && !(x.country || "").split(",").map((c) => c.trim().toLowerCase()).includes(country.toLowerCase())) return false;
     if (director && !(x.director || "").toLowerCase().includes(director.toLowerCase())) return false;
     if (actor && !(x.cast || []).some((c) => (c || "").toLowerCase().includes(actor.toLowerCase()))) return false;
     if (year && String(x.year || "") !== String(year)) return false;
@@ -1717,7 +1721,7 @@ async function loadTmdbList() {
     if (values.includes(cur)) sel.value = cur;
   }
   const genres = [...new Set(allItems.flatMap((x) => x.genres || []))].sort();
-  const countries = [...new Set(allItems.map((x) => x.country).filter(Boolean))].sort();
+  const countries = [...new Set(allItems.flatMap((x) => (x.country || "").split(",").map((c) => c.trim()).filter(Boolean)))].sort();
   const directors = [...new Set(allItems.map((x) => x.director).filter(Boolean))].sort();
   const actors = [...new Set(allItems.flatMap((x) => x.cast || []))].sort();
   const years = [...new Set(allItems.map((x) => x.year).filter(Boolean))].sort();
