@@ -1292,10 +1292,7 @@ async function loadWishlist() {
     }, async (it) => {
       await api("/api/streaming/unfavorite", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ tmdb_id: it.id, media_type: it._type }) });
     });
-    renderStreamCards($("tmdbWatchlist"), wlItems, (it, title, year) => {
-      $("streamQuery").value = title;
-      doStreamSearch();
-    });
+    // watchlist is shown in the TMDB lists section
   } catch (e) {}
 }
 
@@ -1663,13 +1660,13 @@ async function loadTmdbList() {
   const label = TMDB_LISTS[tmdbListIndex].label;
   if ($("tmdbListSelect")) $("tmdbListSelect").value = val;
   if ($("tmdbSelectedLabel")) $("tmdbSelectedLabel").textContent = label;
-  let items = [];
+  let allItems = [];
   try {
-    if (val === "watchlist") { const d = await api("/api/streaming/watchlist"); items = d.watchlist || []; }
-    else if (val === "argentina") { const d = await api("/api/streaming/argentina"); items = d.movies || []; }
-    else if (val === "series") { const d = await api("/api/streaming/series"); items = d.movies || []; }
-    else { const d = await api("/api/streaming/international"); items = d.movies || []; }
-  } catch (e) { items = []; }
+    if (val === "watchlist") { const d = await api("/api/streaming/watchlist"); allItems = d.watchlist || []; }
+    else if (val === "argentina") { const d = await api("/api/streaming/argentina"); allItems = d.movies || []; }
+    else if (val === "series") { const d = await api("/api/streaming/series"); allItems = d.movies || []; }
+    else { const d = await api("/api/streaming/international"); allItems = d.movies || []; }
+  } catch (e) { allItems = []; }
   // filters
   const q = (($("tmdbListFilter")?.value) || "").toLowerCase();
   const genre = $("tmdbGenre")?.value || "";
@@ -1677,8 +1674,15 @@ async function loadTmdbList() {
   const director = $("tmdbDirector")?.value || "";
   const actor = $("tmdbActor")?.value || "";
   const year = $("tmdbYear")?.value || "";
-  if (q) items = items.filter((x) => (x.title || "").toLowerCase().includes(q));
-  if (year) items = items.filter((x) => String(x.year || "") === String(year));
+  let items = allItems.filter((x) => {
+    if (q && !(x.title || "").toLowerCase().includes(q)) return false;
+    if (genre && !(x.genres || []).includes(genre)) return false;
+    if (country && !(x.country || "").toLowerCase().includes(country.toLowerCase())) return false;
+    if (director && !(x.director || "").toLowerCase().includes(director.toLowerCase())) return false;
+    if (actor && !(x.cast || []).some((c) => (c || "").toLowerCase().includes(actor.toLowerCase()))) return false;
+    if (year && String(x.year || "") !== String(year)) return false;
+    return true;
+  });
   const sort = $("tmdbSort")?.value || "title_asc";
   if (sort === "title_desc") items.sort((a,b) => (b.title||"").localeCompare(a.title||""));
   else if (sort === "year_asc") items.sort((a,b) => (a.year||"").localeCompare(b.year||""));
@@ -1704,10 +1708,25 @@ async function loadTmdbList() {
   } else if ($("streamDetail")) {
     $("streamDetail").innerHTML = "<p style='color:var(--muted)'>No items.</p>";
   }
-  // populate year dropdown
+  // populate filter dropdowns from allItems
+  function fillSelect(id, values) {
+    const sel = $(id);
+    if (!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">All ${id.replace("tmdb","").toLowerCase()}</option>` + values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+    if (values.includes(cur)) sel.value = cur;
+  }
+  const genres = [...new Set(allItems.flatMap((x) => x.genres || []))].sort();
+  const countries = [...new Set(allItems.map((x) => x.country).filter(Boolean))].sort();
+  const directors = [...new Set(allItems.map((x) => x.director).filter(Boolean))].sort();
+  const actors = [...new Set(allItems.flatMap((x) => x.cast || []))].sort();
+  const years = [...new Set(allItems.map((x) => x.year).filter(Boolean))].sort();
+  fillSelect("tmdbGenre", genres);
+  fillSelect("tmdbCountry", countries);
+  fillSelect("tmdbDirector", directors);
+  fillSelect("tmdbActor", actors);
   const yearSel = $("tmdbYear");
   if (yearSel) {
-    const years = [...new Set(items.map((x) => x.year).filter(Boolean))].sort();
     const cur = yearSel.value;
     yearSel.innerHTML = `<option value="">All years</option>` + years.map((y) => `<option value="${y}">${y}</option>`).join("");
     if (years.includes(cur)) yearSel.value = cur;
