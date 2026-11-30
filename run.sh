@@ -39,6 +39,7 @@ start_app() {
   fi
   mkdir -p "$LOGDIR"
   echo "Starting MoviePlayer with $PY..."
+  export MOVIEPLAYER_NO_BROWSER=1
   nohup "$PY" "$HERE/movie_player.py" >>"$LOGFILE" 2>&1 &
   LAUNCH_PID=$!
   sleep 2
@@ -50,6 +51,15 @@ start_app() {
   else
     echo "MoviePlayer failed to start. Check: $LOGFILE"
     return 1
+  fi
+  # Open browser
+  PORT=8765
+  if [ -f "$HERE/config/movie_player.conf.json" ]; then
+    _p=$(python3 -c "import json,sys; print(json.load(open('$HERE/config/movie_player.conf.json')).get('port',8765))" 2>/dev/null)
+    [ -n "$_p" ] && PORT="$_p"
+  fi
+  if command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "http://127.0.0.1:${PORT}/" >/dev/null 2>&1 &
   fi
 }
 

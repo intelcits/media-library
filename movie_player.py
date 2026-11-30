@@ -3233,8 +3233,16 @@ class ThreadingServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def open_browser(url):
+    if os.environ.get("MOVIEPLAYER_NO_BROWSER"):
+        return
     kiosk = bool(CFG.get("kiosk_mode", False))
     fullscreen = bool(CFG.get("fullscreen", True))
+    host = CFG.get("host", "127.0.0.1")
+    port = CFG.get("port", 8765)
+    # normalize
+    if host in ("", "0.0.0.0", "::", "localhost"):
+        host = "127.0.0.1"
+    url = f"http://{host}:{port}/"
     # try chrome/edge with app/kiosk mode
     candidates = []
     if os.name == "nt":
