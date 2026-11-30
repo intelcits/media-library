@@ -127,7 +127,13 @@ def migrate_legacy_layout():
         pass
 
 
-def load_config():
+def mp_log(msg):
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        with open(LOG_DIR / "movieplayer.log", "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " " + str(msg) + "\n")
+    except Exception:
+        pass
     cfg = dict(DEFAULT_CONFIG)
     if CONFIG_FILE.exists():
         try:
@@ -1396,6 +1402,32 @@ def escape_sub_path(p):
     return p
 
 
+def _ensure_utf8_sub(path):
+    """Return a UTF-8 version of a subtitle file if needed."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        try:
+            data.decode("utf-8")
+            return path
+        except UnicodeDecodeError:
+            pass
+        for enc in ("cp1252", "latin-1"):
+            try:
+                text = data.decode(enc)
+                break
+            except Exception:
+                text = None
+        if text is None:
+            return path
+        out = VTT_DIR / (Path(path).stem + ".utf8.srt")
+        VTT_DIR.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        return str(out)
+    except Exception:
+        return path
+
+
 def convert_sub_to_vtt(sub_path):
     sp = Path(sub_path)
     if sp.suffix.lower() == ".vtt":
@@ -1564,6 +1596,7 @@ def _launch_ffplay(path, sub, pos, volume, gen):
     cmd = [tool_path("ffplay"), "-window_title", "MoviePlayer",
            "-autoexit", "-ss", f"{pos:.3f}", "-volume", str(int(volume))]
     if sub:
+        sub = _ensure_utf8_sub(sub)
         esc = escape_sub_path(sub)
         sub_size = int(CFG.get("sub_size") or 28)
         sub_color = ass_color(CFG.get("sub_color") or "#ffffff")
@@ -1585,6 +1618,7 @@ def _launch_ffplay(path, sub, pos, volume, gen):
             pass
         # only update if still current generation
         if PLAYBACK["gen"] == g and PLAYBACK["proc"] is p:
+            mp_log(f"PROC ended gen={g}")
             # process ended: finished vs. closed mid-way
             if PLAYBACK["playing"] and not PLAYBACK["paused"]:
                 end_pos = current_position()
@@ -1625,6 +1659,7 @@ def _save_resume_position(path, pos):
 def do_play(path, sub=None, ss=None, volume=None):
     path = norm_path(path)
     if not path or not os.path.isfile(path):
+        mp_log(f"PLAY missing file: {path}")
         return {"error": "file not found"}
     # resume from saved position if not explicitly seeking
     auto_resume = False
@@ -1668,7 +1703,9 @@ def do_play(path, sub=None, ss=None, volume=None):
     gen = PLAYBACK["gen"] + 1
     proc = _launch_ffplay(path, PLAYBACK["sub"], pos, PLAYBACK["volume"], gen)
     if proc is None:
+        mp_log("PLAY ffplay not found")
         return {"error": "ffplay not found. Check ffplay_path in settings."}
+    mp_log(f"PLAY started: {path} pos={pos}")
     import time
     PLAYBACK["segment_start"] = time.monotonic()
     PLAYBACK["paused"] = False
