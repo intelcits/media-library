@@ -3296,6 +3296,7 @@ def remove_pid_file():
 def main():
     global HTTPD
     write_pid_file()
+    mp_log("MoviePlayer starting")
     host = CFG.get("host", "127.0.0.1")
     port = int(CFG.get("port", 8765))
     httpd = ThreadingServer((host, port), Handler)
