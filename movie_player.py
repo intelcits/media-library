@@ -134,6 +134,9 @@ def mp_log(msg):
             f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " " + str(msg) + "\n")
     except Exception:
         pass
+
+
+def load_config():
     cfg = dict(DEFAULT_CONFIG)
     if CONFIG_FILE.exists():
         try:
