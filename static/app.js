@@ -1638,11 +1638,21 @@ let tmdbListIndex = 0;
 
 function renderStreamDetail(m, container) {
   if (!container) return;
-  const poster = m.poster ? m.poster : "";
+  const poster = imgUrl(m, "poster") || m.poster || "";
+  const backdrop = imgUrl(m, "backdrop") || m.backdrop_url || "";
+  const genres = (m.genres || []).join(", ");
+  const cast = (m.cast || []).slice(0, 12).join(", ");
   container.innerHTML = `
+    ${backdrop ? `<div class="sd-backdrop" style="background-image:url('${backdrop}')"></div>` : ""}
     <div class="sd-title">${escapeHtml(m.title || "")}</div>
-    <div class="sd-meta">${m.year || ""}</div>
-    ${poster ? `<img src="${poster}" style="max-width:160px;border-radius:8px;margin:8px 0;" />` : ""}
+    <div class="sd-meta">${m.year || ""}${m.rating ? " · ★ " + Number(m.rating).toFixed(1) : ""}${m.runtime ? " · " + m.runtime + " min" : ""}</div>
+    ${genres ? `<div class="sd-meta">${escapeHtml(genres)}</div>` : ""}
+    ${m.director ? `<div class="sd-line"><strong>Director:</strong> ${escapeHtml(m.director)}</div>` : ""}
+    ${m.country ? `<div class="sd-line"><strong>Country:</strong> ${escapeHtml(m.country)}</div>` : ""}
+    ${poster ? `<img src="${poster}" style="max-width:180px;border-radius:8px;margin:8px 0;" />` : ""}
+    ${m.overview ? `<p class="sd-overview">${escapeHtml(m.overview)}</p>` : ""}
+    ${cast ? `<div class="sd-line"><strong>Cast:</strong> ${escapeHtml(cast)}</div>` : ""}
+    ${m.trailer_key ? `<div class="sd-trailer"><iframe src="https://www.youtube.com/embed/${m.trailer_key}" allowfullscreen></iframe></div>` : ""}
     <div><button class="btn small" id="streamDetailSearch">Search streaming</button></div>`;
   const btn = container.querySelector("#streamDetailSearch");
   if (btn) btn.onclick = () => { $("streamQuery").value = m.title || ""; $("streamSearchBtn").click(); };
