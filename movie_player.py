@@ -2034,7 +2034,7 @@ def remove_favorite(tmdb_id, media_type="movie"):
         conn.close()
 
 
-def sync_tmdb_list(key):
+def sync_tmdb_list(key, progress=None):
     """Download one TMDB list with full details and images."""
     TMDB_LISTS_DIR.mkdir(parents=True, exist_ok=True)
     if key == "watchlist":
@@ -2048,7 +2048,8 @@ def sync_tmdb_list(key):
     else:
         return False
     enriched = []
-    for m in items:
+    total = len(items)
+    for i, m in enumerate(items, 1):
         mt = m.get("media_type", "movie")
         details = tmdb_details(m["id"]) if mt == "movie" else tmdb_details_tv(m["id"])
         if details:
@@ -2068,68 +2069,19 @@ def sync_tmdb_list(key):
                 "trailer_key": details.get("trailer_key"),
             })
         enriched.append(m)
+        if progress:
+            try:
+                progress(key, i, total, m.get("title"))
+            except Exception:
+                pass
     (TMDB_LISTS_DIR / f"{key}.json").write_text(json.dumps(enriched, ensure_ascii=False), encoding="utf-8")
     return True
 
 
-def sync_tmdb_lists():
-    """Download TMDB lists (watchlist + custom lists) with full details and images."""
-    TMDB_LISTS_DIR.mkdir(parents=True, exist_ok=True)
-    # watchlist
-    try:
-        items = tmdb_watchlist()
-        enriched = []
-        for m in items:
-            mt = m.get("media_type", "movie")
-            details = tmdb_details(m["id"]) if mt == "movie" else tmdb_details_tv(m["id"])
-            if details:
-                m = dict(m)
-                m.update({
-                    "overview": details.get("overview"),
-                    "genres": details.get("genres"),
-                    "runtime": details.get("runtime"),
-                    "director": details.get("director"),
-                    "cast": details.get("cast"),
-                    "country": details.get("country"),
-                    "rating": details.get("rating"),
-                    "poster_url": details.get("poster_url"),
-                    "backdrop_url": details.get("backdrop_url"),
-                    "poster_local": cache_image(details.get("poster_url")),
-                    "backdrop_local": cache_image(details.get("backdrop_url")),
-                    "trailer_key": details.get("trailer_key"),
-                })
-            enriched.append(m)
-        (TMDB_LISTS_DIR / "watchlist.json").write_text(json.dumps(enriched, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
-    # custom lists
-    for key, lid in (("argentina", "110700"), ("international", "109161"), ("series", "8701799")):
-        try:
-            items = tmdb_list(lid)
-            enriched = []
-            for m in items:
-                mt = m.get("media_type", "movie")
-                details = tmdb_details(m["id"]) if mt == "movie" else tmdb_details_tv(m["id"])
-                if details:
-                    m = dict(m)
-                    m.update({
-                        "overview": details.get("overview"),
-                        "genres": details.get("genres"),
-                        "runtime": details.get("runtime"),
-                        "director": details.get("director"),
-                        "cast": details.get("cast"),
-                        "country": details.get("country"),
-                        "rating": details.get("rating"),
-                        "poster_url": details.get("poster_url"),
-                        "backdrop_url": details.get("backdrop_url"),
-                        "poster_local": cache_image(details.get("poster_url")),
-                        "backdrop_local": cache_image(details.get("backdrop_url")),
-                        "trailer_key": details.get("trailer_key"),
-                    })
-                enriched.append(m)
-            (TMDB_LISTS_DIR / f"{key}.json").write_text(json.dumps(enriched, ensure_ascii=False), encoding="utf-8")
-        except Exception:
-            pass
+def sync_tmdb_lists(progress=None):
+    """Download all TMDB lists with full details and images."""
+    for key in ("watchlist", "argentina", "international", "series"):
+        sync_tmdb_list(key, progress=progress)
     return True
 
 

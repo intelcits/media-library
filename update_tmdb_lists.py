@@ -16,6 +16,11 @@ if str(HERE) not in sys.path:
 import movie_player as mp
 
 
+def progress(key, i, total, title):
+    pct = int(i / total * 100) if total else 0
+    print(f"  [{key}] {i}/{total} ({pct}%) - {title}", flush=True)
+
+
 def menu():
     print("\n=== MoviePlayer TMDB Lists Updater ===")
     print("1. Update ALL lists")
@@ -33,23 +38,23 @@ def main():
         if choice == "1":
             for key in ("watchlist", "argentina", "international", "series"):
                 print(f"Updating {key}...")
-                mp.sync_tmdb_list(key)
+                mp.sync_tmdb_list(key, progress=progress)
                 print(f"  done: {key}")
         elif choice == "2":
             print("Updating watchlist...")
-            mp.sync_tmdb_list("watchlist")
+            mp.sync_tmdb_list("watchlist", progress=progress)
             print("  done")
         elif choice == "3":
             print("Updating Argentina movies list...")
-            mp.sync_tmdb_list("argentina")
+            mp.sync_tmdb_list("argentina", progress=progress)
             print("  done")
         elif choice == "4":
             print("Updating International movies list...")
-            mp.sync_tmdb_list("international")
+            mp.sync_tmdb_list("international", progress=progress)
             print("  done")
         elif choice == "5":
             print("Updating Series & TV Shows...")
-            mp.sync_tmdb_list("series")
+            mp.sync_tmdb_list("series", progress=progress)
             print("  done")
         elif choice == "6":
             print("Bye.")
