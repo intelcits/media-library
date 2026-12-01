@@ -2034,6 +2034,44 @@ def remove_favorite(tmdb_id, media_type="movie"):
         conn.close()
 
 
+def sync_tmdb_list(key):
+    """Download one TMDB list with full details and images."""
+    TMDB_LISTS_DIR.mkdir(parents=True, exist_ok=True)
+    if key == "watchlist":
+        items = tmdb_watchlist()
+    elif key == "argentina":
+        items = tmdb_list("110700")
+    elif key == "international":
+        items = tmdb_list("109161")
+    elif key == "series":
+        items = tmdb_list("8701799")
+    else:
+        return False
+    enriched = []
+    for m in items:
+        mt = m.get("media_type", "movie")
+        details = tmdb_details(m["id"]) if mt == "movie" else tmdb_details_tv(m["id"])
+        if details:
+            m = dict(m)
+            m.update({
+                "overview": details.get("overview"),
+                "genres": details.get("genres"),
+                "runtime": details.get("runtime"),
+                "director": details.get("director"),
+                "cast": details.get("cast"),
+                "country": details.get("country"),
+                "rating": details.get("rating"),
+                "poster_url": details.get("poster_url"),
+                "backdrop_url": details.get("backdrop_url"),
+                "poster_local": cache_image(details.get("poster_url")),
+                "backdrop_local": cache_image(details.get("backdrop_url")),
+                "trailer_key": details.get("trailer_key"),
+            })
+        enriched.append(m)
+    (TMDB_LISTS_DIR / f"{key}.json").write_text(json.dumps(enriched, ensure_ascii=False), encoding="utf-8")
+    return True
+
+
 def sync_tmdb_lists():
     """Download TMDB lists (watchlist + custom lists) with full details and images."""
     TMDB_LISTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -2119,20 +2157,29 @@ def tmdb_watchlist():
         out = []
         for mt in ("movies", "tv"):
             endpoint = "movies" if mt == "movies" else "tv"
-            r = requests.get(f"https://api.themoviedb.org/3/account/{acc_id}/watchlist/{endpoint}",
-                             params={"api_key": key, "session_id": sess, "sort_by": "created_at.desc"}, timeout=12)
-            for m in (r.json().get("results") or [])[:40]:
-                title = m.get("title") or m.get("name")
-                if m.get("original_language") == "es" and (m.get("original_title") or m.get("original_name")):
-                    title = m.get("original_title") or m.get("original_name")
-                out.append({
-                    "id": m.get("id"),
-                    "title": title,
-                    "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
-                    "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
-                    "media_type": "movie" if mt == "movies" else "tv",
-                    "original_language": m.get("original_language"),
-                })
+            page = 1
+            while page <= 100:
+                r = requests.get(f"https://api.themoviedb.org/3/account/{acc_id}/watchlist/{endpoint}",
+                                 params={"api_key": key, "session_id": sess, "sort_by": "created_at.desc", "page": page}, timeout=12)
+                results = (r.json().get("results") or []) if r.status_code == 200 else []
+                if not results:
+                    break
+                for m in results:
+                    title = m.get("title") or m.get("name")
+                    if m.get("original_language") == "es" and (m.get("original_title") or m.get("original_name")):
+                        title = m.get("original_title") or m.get("original_name")
+                    out.append({
+                        "id": m.get("id"),
+                        "title": title,
+                        "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
+                        "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
+                        "media_type": "movie" if mt == "movies" else "tv",
+                        "original_language": m.get("original_language"),
+                    })
+                total = (r.json().get("total_pages") or 1) if r.status_code == 200 else 1
+                if page >= total:
+                    break
+                page += 1
         return out
     except Exception:
         return []
@@ -2145,7 +2192,7 @@ def tmdb_list(list_id):
     out = []
     page = 1
     try:
-        while page <= 5:
+        while page <= 100:
             r = requests.get(f"https://api.themoviedb.org/3/list/{list_id}",
                              params={"api_key": key, "page": page}, timeout=12)
             if r.status_code != 200:
