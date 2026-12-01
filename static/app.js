@@ -1695,6 +1695,7 @@ async function loadTmdbList() {
   const list = $("streamList");
   if (!list) return;
   list.innerHTML = "";
+  if ($("tmdbListCount")) $("tmdbListCount").textContent = items.length + " items";
   items.forEach((m) => {
     const div = document.createElement("div");
     div.className = "split-item";

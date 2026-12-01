@@ -2122,12 +2122,16 @@ def tmdb_watchlist():
             r = requests.get(f"https://api.themoviedb.org/3/account/{acc_id}/watchlist/{endpoint}",
                              params={"api_key": key, "session_id": sess, "sort_by": "created_at.desc"}, timeout=12)
             for m in (r.json().get("results") or [])[:40]:
+                title = m.get("title") or m.get("name")
+                if m.get("original_language") == "es" and (m.get("original_title") or m.get("original_name")):
+                    title = m.get("original_title") or m.get("original_name")
                 out.append({
                     "id": m.get("id"),
-                    "title": m.get("title") or m.get("name"),
+                    "title": title,
                     "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
                     "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
                     "media_type": "movie" if mt == "movies" else "tv",
+                    "original_language": m.get("original_language"),
                 })
         return out
     except Exception:
@@ -2154,12 +2158,17 @@ def tmdb_list(list_id):
                 mt = m.get("media_type")
                 if not mt:
                     mt = "tv" if m.get("first_air_date") and not m.get("release_date") else "movie"
+                title = m.get("title") or m.get("name")
+                # Use Spanish original title for Spanish-language movies
+                if m.get("original_language") == "es" and m.get("original_title"):
+                    title = m.get("original_title")
                 out.append({
                     "id": m.get("id"),
-                    "title": m.get("title") or m.get("name"),
+                    "title": title,
                     "year": (m.get("release_date") or m.get("first_air_date") or "")[:4],
                     "poster": ("https://image.tmdb.org/t/p/w342" + m["poster_path"]) if m.get("poster_path") else None,
                     "media_type": mt,
+                    "original_language": m.get("original_language"),
                 })
             total = data.get("total_pages") or 1
             if page >= total:
