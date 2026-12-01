@@ -131,4 +131,4 @@ Notes:
 - Playback runs in an FFplay window; the HTML panel controls it (seeking re-launches ffplay at the new position). The window is focused automatically.
 - Add library folders in Settings, then Scan. First scan fetches TMDB metadata in parallel (5 workers, WAL-enabled SQLite) and may take a few minutes; later scans are fast (only changed files).
 - "Rescan all metadata & art" button in Settings forces a full re-fetch (TMDB + thumbnails) for all categories.
-- Streaming search uses an embedded player (vidsrc) by TMDB id and links to the FMHY site list.
+- Standalone updater: `update_tmdb_lists.py` updates TMDB lists (all or one) outside the app, with a menu.
