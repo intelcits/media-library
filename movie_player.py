@@ -2110,7 +2110,7 @@ def tmdb_watchlist():
         for mt in ("movies", "tv"):
             endpoint = "movies" if mt == "movies" else "tv"
             page = 1
-            while page <= 100:
+            while page <= 500:
                 r = requests.get(f"https://api.themoviedb.org/3/account/{acc_id}/watchlist/{endpoint}",
                                  params={"api_key": key, "session_id": sess, "sort_by": "created_at.desc", "page": page}, timeout=12)
                 results = (r.json().get("results") or []) if r.status_code == 200 else []
@@ -2144,7 +2144,7 @@ def tmdb_list(list_id):
     out = []
     page = 1
     try:
-        while page <= 100:
+        while page <= 500:
             r = requests.get(f"https://api.themoviedb.org/3/list/{list_id}",
                              params={"api_key": key, "page": page}, timeout=12)
             if r.status_code != 200:
