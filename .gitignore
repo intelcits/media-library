@@ -6,9 +6,9 @@ __pycache__/
 # Runtime data
 .cache/
 logs/
-movieplayer.db
-movie_player.conf.json
-movie_player.pid
+medialibrary.db
+media_library.conf.json
+media_library.pid
 config/*.json
 !config/*.example.json
 data/

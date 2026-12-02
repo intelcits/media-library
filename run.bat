@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set "PIDFILE=%~dp0data\run\movie_player.pid"
+set "PIDFILE=%~dp0data\run\media_library.pid"
 
 if "%~1"=="" goto autostart
 if /i "%~1"=="stop" goto stop
@@ -21,17 +21,17 @@ if "%ALREADY%"=="1" goto already_running_autostart
 goto start
 
 :already_running_autostart
-echo MoviePlayer already running (PID %OLD%). Opening browser...
+echo MediaLibrary already running (PID %OLD%). Opening browser...
 start "" "http://127.0.0.1:8765/"
 goto end
 
 :start
-echo Starting MoviePlayer...
+echo Starting MediaLibrary...
 where py >nul 2>&1
 if %errorlevel%==0 (
-  powershell -NoProfile -Command "Start-Process -FilePath 'py' -ArgumentList '-3 movie_player.py' -WorkingDirectory '%~dp0' -WindowStyle Hidden"
+  powershell -NoProfile -Command "Start-Process -FilePath 'py' -ArgumentList '-3 media_library.py' -WorkingDirectory '%~dp0' -WindowStyle Hidden"
 ) else (
-  powershell -NoProfile -Command "Start-Process -FilePath 'python' -ArgumentList 'movie_player.py' -WorkingDirectory '%~dp0' -WindowStyle Hidden"
+  powershell -NoProfile -Command "Start-Process -FilePath 'python' -ArgumentList 'media_library.py' -WorkingDirectory '%~dp0' -WindowStyle Hidden"
 )
 echo Started. The browser will open automatically.
 goto end
@@ -46,7 +46,7 @@ goto end
 
 :stop_nopid
 echo No PID file found.
-powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*movie_player.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*media_library.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 echo Stopped.
 goto end
 

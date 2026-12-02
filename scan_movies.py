@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Standalone library scanner for MoviePlayer.
+Standalone library scanner for MediaLibrary.
 
-Scans the folders declared in config/movie_player.conf.json, enriches
-new/changed files with TMDB metadata and art, and updates data/movieplayer.db.
+Scans the folders declared in config/media_library.conf.json, enriches
+new/changed files with TMDB metadata and art, and updates data/medialibrary.db.
 It does NOT start the web server, so it can be run on demand or scheduled.
 
-The script must live in the same folder as movie_player.py.
+The script must live in the same folder as media_library.py.
 
 Examples:
     python scan_movies.py                    # movies and series, incremental
@@ -34,7 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import movie_player as mp  # noqa: E402
+import media_library as mp  # noqa: E402
 
 
 class ScanLock:
@@ -146,7 +146,7 @@ def scan(args, logger):
                 plan.append((cat, d))
 
     logger.info("=" * 78)
-    logger.info("MoviePlayer standalone scan")
+    logger.info("MediaLibrary standalone scan")
     logger.info("Started : %s", started_at.strftime("%Y-%m-%d %H:%M:%S"))
     logger.info("Config  : %s", mp.CONFIG_FILE)
     logger.info("Database: %s", mp.DB_PATH)
@@ -156,11 +156,11 @@ def scan(args, logger):
     if not mp.HAS_REQUESTS:
         logger.warning("Python 'requests' is not installed: TMDB enrichment is disabled.")
     if mp.PID_FILE.exists():
-        logger.warning("MoviePlayer appears to be running; the scan may overlap with the app.")
+        logger.warning("MediaLibrary appears to be running; the scan may overlap with the app.")
     for cat, d in plan:
         logger.info("Target  : [%s] %s", cat, d)
     if not plan:
-        logger.error("No directories configured. Add folders in Settings or movie_player.conf.json.")
+        logger.error("No directories configured. Add folders in Settings or media_library.conf.json.")
         return 2
 
     lock = None
@@ -249,7 +249,7 @@ def scan(args, logger):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Scan MoviePlayer folders without starting the web server.",
+        description="Scan MediaLibrary folders without starting the web server.",
     )
     parser.add_argument("--category", choices=["movie", "series", "all"], default="all",
                         help="What to scan (default: all = movies and series).")
