@@ -1457,6 +1457,35 @@ try { const sl = document.getElementById("mpVolume"); if (sl) sl.value = mpSaved
 let mpTracks = [];
 let mpIndex = -1;
 let mpPausedByMedia = false;
+let mpUserPaused = false;
+let mpAutoplayArmed = false;
+
+function mpArmAutoplayRetry() {
+  if (mpAutoplayArmed) return;
+  mpAutoplayArmed = true;
+  const resumeOnGesture = () => {
+    mpAutoplayArmed = false;
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach((ev) =>
+      window.removeEventListener(ev, resumeOnGesture, true)
+    );
+    if (!mpUserPaused && !mpPausedByMedia && mpAudio.paused && mpTracks.length) {
+      mpAudio.play().catch(() => {});
+    }
+  };
+  ["pointerdown", "keydown", "wheel", "touchstart"].forEach((ev) =>
+    window.addEventListener(ev, resumeOnGesture, { capture: true, passive: true })
+  );
+}
+
+function mpTryPlay() {
+  if (!mpTracks.length) return;
+  const p = mpAudio.play();
+  if (p && typeof p.catch === "function") {
+    p.catch(() => {
+      if (!mpUserPaused && !mpPausedByMedia) mpArmAutoplayRetry();
+    });
+  }
+}
 
 function mpPauseForMedia() {
   if (!mpAudio.paused) {
@@ -1506,12 +1535,12 @@ async function mpLoadTracks() {
   const t = mpPickRandom();
   mpAudio.src = `/api/file?path=${encodeURIComponent(t.path)}`;
   mpSetTrack(t.name);
-  mpAudio.play().catch(() => {});
+  mpTryPlay();
 }
 
 $("mpPlayPause").onclick = () => {
-  if (mpAudio.paused) { mpAudio.play().catch(() => {}); $("mpPlayPause").textContent = "\u25B6"; }
-  else { mpAudio.pause(); $("mpPlayPause").textContent = "\u25B6"; }
+  if (mpAudio.paused) { mpUserPaused = false; mpTryPlay(); $("mpPlayPause").textContent = "\u25B6"; }
+  else { mpUserPaused = true; mpAudio.pause(); $("mpPlayPause").textContent = "\u25B6"; }
 };
 $("mpTrack").addEventListener("dblclick", () => {
   const t = mpPickRandom();
@@ -1780,3 +1809,62 @@ if (_side) _side.addEventListener("click", () => {
   if (list.style.order === "2") { list.style.order = ""; detail.style.order = ""; }
   else { list.style.order = "2"; detail.style.order = "1"; }
 });
+
+// ---- Smooth damped wheel scrolling (for Remote Mouse & fast wheels) ----
+(function () {
+  let targetY = window.scrollY;
+  let currentY = window.scrollY;
+  let rafId = null;
+
+  function findScrollableAncestor(el, deltaY) {
+    while (el && el !== document.body && el !== document.documentElement) {
+      const style = window.getComputedStyle(el);
+      const oy = style.overflowY;
+      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 1) {
+        if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return el;
+        if (deltaY < 0 && el.scrollTop > 1) return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function step() {
+    const diff = targetY - currentY;
+    if (Math.abs(diff) < 0.5) {
+      window.scrollTo({ top: targetY, behavior: "instant" });
+      currentY = targetY;
+      rafId = null;
+      return;
+    }
+    currentY += diff * 0.14;
+    window.scrollTo({ top: currentY, behavior: "instant" });
+    rafId = requestAnimationFrame(step);
+  }
+
+  window.addEventListener("wheel", (e) => {
+    if (e.ctrlKey || e.defaultPrevented) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 32;
+    else if (e.deltaMode === 2) dy *= window.innerHeight * 0.85;
+    if (!dy) return;
+
+    if (findScrollableAncestor(e.target, dy)) return;
+
+    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (maxY <= 0) return;
+
+    e.preventDefault();
+    // Dampen and cap per-event delta so Remote Mouse bursts scroll smoothly
+    const damped = Math.max(-130, Math.min(130, dy * 0.6));
+    if (rafId === null) {
+      currentY = window.scrollY;
+      targetY = currentY;
+    }
+    targetY = Math.max(0, Math.min(maxY, targetY + damped));
+    if (rafId === null) {
+      rafId = requestAnimationFrame(step);
+    }
+  }, { passive: false });
+})();

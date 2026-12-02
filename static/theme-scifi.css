@@ -5,7 +5,7 @@
 }
 body { background:radial-gradient(circle at 15% 10%,#183253 0,#0b1222 38%,#05070e 100%); }
 body::after { content:""; position:fixed; inset:0; pointer-events:none; opacity:.3; background-image:radial-gradient(#a7f5ff .7px,transparent .7px); background-size:42px 42px; z-index:0; }
-.topbar,main { position:relative; }
+main { position:relative; }
 .topbar { background:rgba(8,14,27,.9); border-bottom:1px solid var(--accent); box-shadow:0 0 20px rgba(82,231,224,.14); }
 .brand { letter-spacing:.08em; text-transform:uppercase; }
 .brand-mark { color:var(--accent); }
