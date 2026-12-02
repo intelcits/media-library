@@ -1,0 +1,21 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "movie_dirs": [
+    "/media/marcelo/2TB_HD/Media/Movies",
+    "/media/marcelo/2TB_HD/Media/3D"
+  ],
+  "series_dirs": [
+    "/media/marcelo/2TB_HD/Media/Series"
+  ],
+  "tmdb_api_key": "ac6efab31b25c5d2ff434677b520a0f9",
+  "tmdb_session_id": "13551d1b1ab8cabd1e4b5d00310b895bd68bad51",
+  "ffplay_path": "ffplay",
+  "ffprobe_path": "ffprobe",
+  "ffmpeg_path": "ffmpeg",
+  "volume": 80,
+  "skip_seconds": 10,
+  "theme": "default",
+  "kiosk_mode": false,
+  "fullscreen": true
+}
