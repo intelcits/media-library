@@ -4,7 +4,13 @@ This file tracks every release of the **Media Library** project (formerly known 
 
 Releases are cut from `release-vNN` branches and merged into `main` through a pull request.
 
-## Release v65 — 2026-12-02
+## Release v66 — 2026-12-02
+
+- **Themes cleanup & integration**: kept only the 6 core themes (`videoclub`, `cinema`, `terminal`, `spotlight`, `pulpfiction`, `default`), removed the 12 unused theme CSS files and 4 unused SVG assets, updated `#sTheme` in `static/index.html`, and integrated `renderThemedCollection` (`Cinema`, `Terminal`, `Spotlight` layouts) in `static/app.js` without modifying `theme-videoclub.css`.
+- **Single-screen Settings modal**: redesigned `#settingsModal` into a 3-column dashboard layout (`Appearance & Subtitles`, `Server, TMDB, Music & Screensaver`, `Library folders`) with top action buttons (`Rescan`, `Save`, `Close`) so all settings fit on one screen without vertical scrolling on desktop.
+- **Header versioning**: updated brand version in `static/index.html` from `ML v65` to `ML v66`.
+
+## Release v65 (PR #61) — 2026-12-02
 
 - **Fixed header**: `.topbar` now stays fixed (`position: fixed`) across all themes including Futuristic and Sci-Fi, with `main` top padding adjusted so content is never hidden.
 - **Smooth damped scrolling**: added `scroll-behavior: smooth` and a `wheel` interpolator with delta damping/capping in `static/app.js` for smoother scrolling with Remote Mouse.
