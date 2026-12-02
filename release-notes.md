@@ -4,6 +4,12 @@ This file tracks every release of the **Media Library** project (formerly known 
 
 Releases are cut from `release-vNN` branches and merged into `main` through a pull request.
 
+## Release v64 (PR #60) — 2026-12-02
+
+- **Rename module to `media_library.py`**: `movie_player.py` → `media_library.py`, `movieplayer.db` → `medialibrary.db`, config/PID/log files renamed, `run.sh`/`run.bat`/`scan_movies.py` and all referencing files updated, env var `MOVIEPLAYER_NO_BROWSER` → `MEDIALIBRARY_NO_BROWSER`.
+- **Spanish titles for movies and series**: original Spanish titles now used in TMDB lists, details and search.
+- **Header**: brand changed from `ML v2` to `ML v63`.
+
 ## Release v61 (PR #57) — 2026-12-02
 
 - **Add example configs**: added `linux_example.conf.json` and `win_example.conf.json`.
