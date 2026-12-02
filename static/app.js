@@ -76,11 +76,16 @@ function switchTab(tab) {
   mpResumeFromMedia();
 }
 
+const VALID_THEMES = new Set(["videoclub", "cinema", "terminal", "spotlight", "pulpfiction", "default"]);
+
 function applyTheme(name) {
   const link = $("themeCss");
-  const theme = name || "videoclub";
+  const theme = VALID_THEMES.has(name) ? name : "videoclub";
   document.body.dataset.theme = theme;
-  if (link) link.href = `/static/theme-${theme}.css${theme === "videoclub" ? "?v=7" : ""}`;
+  if (link) link.href = `/static/theme-${theme}.css${theme === "videoclub" ? "?v=7" : "?v=8"}`;
+  const grid = $("grid");
+  if (grid) grid.classList.remove("shelf-layout", "cinema-layout", "terminal-layout", "spotlight-layout");
+  return theme;
 }
 
 function updateCabaClock() {
@@ -143,9 +148,8 @@ async function loadConfig() {
   $("sSkip").value = cfg.skip_seconds || 10;
   $("sTmdbKey").value = cfg.tmdb_api_key || "";
   $("sTmdbSession").value = cfg.tmdb_session_id || "";
-  const selectedTheme = cfg.theme || "videoclub";
+  const selectedTheme = applyTheme(cfg.theme);
   $("sTheme").value = selectedTheme;
-  applyTheme(selectedTheme);
   $("sKiosk").checked = !!cfg.kiosk_mode;
   $("sFullscreen").checked = cfg.fullscreen !== false;
   $("sFontSize").value = cfg.ui_font_size || 15;
@@ -332,8 +336,16 @@ function renderGrid() {
     };
     cards.push({ card, item: first });
   });
-  if (document.body.dataset.theme === "videoclub") renderGenreShelves(grid, cards);
-  else cards.forEach(({ card }) => grid.appendChild(card));
+  const entries = cards.map((c, idx) => {
+    const first = c.item;
+    const isColl = c.card.querySelector(".card-year")?.textContent?.includes("items");
+    const title = c.card.querySelector(".card-title")?.textContent || first.title || first.name || "";
+    const sub = c.card.querySelector(".card-year")?.textContent || first.year || "";
+    const poster = c.card.querySelector("img.poster")?.getAttribute("src") || "";
+    const backdrop = imgUrl(first, "backdrop") || poster;
+    return { ...c, index: idx, title, sub, poster, backdrop, isCollection: !!isColl, onOpen: () => c.card.click() };
+  });
+  renderThemedCollection(grid, cards, entries);
 }
 
 function renderSeriesGrid() {
@@ -354,8 +366,16 @@ function renderSeriesGrid() {
     card.onclick = () => openSeries(s);
     cards.push({ card, item: s });
   });
-  if (document.body.dataset.theme === "videoclub") renderGenreShelves(grid, cards);
-  else cards.forEach(({ card }) => grid.appendChild(card));
+  const entries = cards.map((c, idx) => {
+    const first = c.item;
+    const isColl = c.card.querySelector(".card-year")?.textContent?.includes("items");
+    const title = c.card.querySelector(".card-title")?.textContent || first.title || first.name || "";
+    const sub = c.card.querySelector(".card-year")?.textContent || first.year || "";
+    const poster = c.card.querySelector("img.poster")?.getAttribute("src") || "";
+    const backdrop = imgUrl(first, "backdrop") || poster;
+    return { ...c, index: idx, title, sub, poster, backdrop, isCollection: !!isColl, onOpen: () => c.card.click() };
+  });
+  renderThemedCollection(grid, cards, entries);
 }
 
 function itemGenres(item) {
@@ -1868,3 +1888,284 @@ if (_side) _side.addEventListener("click", () => {
     }
   }, { passive: false });
 })();
+
+// ---------- Structural Themes (Cinema, Terminal, Spotlight) ----------
+function renderThemedCollection(grid, cards, entries) {
+  grid.classList.remove("shelf-layout", "cinema-layout", "terminal-layout", "spotlight-layout");
+  const theme = document.body.dataset.theme || "videoclub";
+  if (theme === "videoclub") {
+    renderGenreShelves(grid, cards);
+  } else if (theme === "cinema") {
+    renderCinemaLayout(grid, entries);
+  } else if (theme === "terminal") {
+    renderTerminalLayout(grid, entries);
+  } else if (theme === "spotlight") {
+    renderSpotlightLayout(grid, entries);
+  } else {
+    cards.forEach(({ card }) => grid.appendChild(card));
+  }
+}
+
+function _entryGenres(item) {
+  const g = Array.isArray(item?.genres) ? item.genres.filter(Boolean) : [];
+  return g.length ? g : ["General"];
+}
+
+function _playEntryDirect(entry, browserMode = false) {
+  const item = entry.item;
+  if (!item || entry.isCollection || item.seasons) {
+    entry.onOpen();
+    return;
+  }
+  if (browserMode) {
+    window.open(`/player.html?path=${encodeURIComponent(item.path)}`, "_blank");
+    return;
+  }
+  api("/api/play", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: item.path }),
+  }).then(() => showPlayerBar(item)).catch(() => entry.onOpen());
+}
+
+function renderCinemaLayout(grid, entries) {
+  grid.classList.add("cinema-layout");
+  if (!entries.length) return;
+
+  const featured = [...entries].sort((a, b) => {
+    const ab = a.backdrop && a.backdrop !== a.poster ? 1 : 0;
+    const bb = b.backdrop && b.backdrop !== b.poster ? 1 : 0;
+    if (bb !== ab) return bb - ab;
+    return (Number(b.item?.rating) || 0) - (Number(a.item?.rating) || 0);
+  })[0];
+
+  const fi = featured.item || {};
+  const hero = document.createElement("section");
+  hero.className = "cinema-hero";
+  if (featured.backdrop) hero.style.backgroundImage = `url('${featured.backdrop.replace(/'/g, "%27")}')`;
+  const ratingStr = fi.rating ? `★ ${Number(fi.rating).toFixed(1)}` : "";
+  const genresStr = _entryGenres(fi).slice(0, 3).join(" · ");
+  hero.innerHTML = `
+    <div class="cinema-hero-content">
+      <span class="cinema-hero-badge">Destacado</span>
+      <h1 class="cinema-hero-title">${escapeHtml(featured.title)}</h1>
+      <div class="cinema-hero-meta">
+        ${featured.sub ? `<span>${escapeHtml(featured.sub)}</span>` : ""}
+        ${ratingStr ? `<span class="cinema-hero-rating">${escapeHtml(ratingStr)}</span>` : ""}
+        ${fi.runtime ? `<span>${escapeHtml(fi.runtime)} min</span>` : ""}
+        ${genresStr ? `<span>${escapeHtml(genresStr)}</span>` : ""}
+      </div>
+      ${fi.overview ? `<p class="cinema-hero-overview">${escapeHtml(fi.overview)}</p>` : ""}
+      <div class="cinema-hero-actions">
+        <button class="btn primary" data-act="play">${fi.seasons || featured.isCollection ? "Explorar" : "▶ Reproducir"}</button>
+        <button class="btn" data-act="details">ⓘ Ver detalles</button>
+      </div>
+    </div>`;
+  hero.querySelector('[data-act="play"]').onclick = () => _playEntryDirect(featured, false);
+  hero.querySelector('[data-act="details"]').onclick = () => featured.onOpen();
+  grid.appendChild(hero);
+
+  const groups = new Map();
+  entries.forEach((entry) => {
+    _entryGenres(entry.item).forEach((g) => {
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(entry);
+    });
+  });
+
+  [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, "es"))
+    .forEach(([genre, list]) => {
+      const sec = document.createElement("section");
+      sec.className = "cinema-carousel-section";
+      sec.innerHTML = `
+        <div class="cinema-carousel-header">
+          <h3 class="cinema-carousel-title">${escapeHtml(genre)}<span class="cinema-carousel-count">(${list.length})</span></h3>
+          <div class="cinema-carousel-nav">
+            <button class="cinema-nav-btn" data-dir="-1" aria-label="Scroll left">‹</button>
+            <button class="cinema-nav-btn" data-dir="1" aria-label="Scroll right">›</button>
+          </div>
+        </div>
+        <div class="cinema-row"></div>`;
+      const row = sec.querySelector(".cinema-row");
+      list.forEach((entry) => {
+        const card = document.createElement("div");
+        card.className = "cinema-card";
+        const r = entry.item?.rating ? `★ ${Number(entry.item.rating).toFixed(1)}` : "";
+        card.innerHTML = `
+          <img src="${entry.poster}" alt="" loading="lazy" onerror="this.style.background='#000'" />
+          <div class="cinema-card-overlay">
+            <div class="cinema-card-title">${escapeHtml(entry.title)}</div>
+            <div class="cinema-card-sub"><span>${escapeHtml(entry.sub)}</span><span class="rate">${escapeHtml(r)}</span></div>
+          </div>`;
+        card.onclick = () => entry.onOpen();
+        row.appendChild(card);
+      });
+      sec.querySelectorAll(".cinema-nav-btn").forEach((btn) => {
+        btn.onclick = () => {
+          const dir = Number(btn.dataset.dir) || 1;
+          row.scrollBy({ left: dir * Math.max(320, row.clientWidth * 0.75), behavior: "smooth" });
+        };
+      });
+      grid.appendChild(sec);
+    });
+}
+
+function renderTerminalLayout(grid, entries) {
+  grid.classList.add("terminal-layout");
+  if (!entries.length) return;
+
+  const listPane = document.createElement("div");
+  listPane.className = "terminal-pane";
+  listPane.innerHTML = `
+    <div class="terminal-pane-bar">
+      <span>CATALOG.DB // ${entries.length} ENTRIES</span>
+      <span>[CLICK: INSPECT · DBLCLICK: OPEN]</span>
+    </div>
+    <div class="terminal-table-wrap">
+      <table class="terminal-table">
+        <thead><tr><th>#</th><th>TITLE</th><th>YEAR/INFO</th><th>GENRE</th><th>RATE</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>`;
+
+  const inspPane = document.createElement("aside");
+  inspPane.className = "terminal-pane terminal-inspector";
+
+  const tbody = listPane.querySelector("tbody");
+
+  function renderInspector(idx) {
+    const entry = entries[idx];
+    const it = entry.item || {};
+    tbody.querySelectorAll("tr").forEach((tr, i) => tr.classList.toggle("active", i === idx));
+    const canDirectPlay = !entry.isCollection && !it.seasons && it.path;
+    inspPane.innerHTML = `
+      <div class="terminal-pane-bar">
+        <span>INSPECTOR // REC #${String(idx + 1).padStart(3, "0")}</span>
+        <span>${it.rating ? "★ " + Number(it.rating).toFixed(1) : "N/A"}</span>
+      </div>
+      <div class="terminal-insp-head">
+        ${entry.poster ? `<img class="terminal-insp-poster" src="${entry.poster}" alt="" />` : ""}
+        <div>
+          <h2 class="terminal-insp-title">&gt; ${escapeHtml(entry.title)}</h2>
+          <div class="terminal-insp-meta">
+            <div>INFO: ${escapeHtml(entry.sub || "-")}</div>
+            <div>GENRE: ${escapeHtml(_entryGenres(it).join(", "))}</div>
+            ${it.director ? `<div>DIR: ${escapeHtml(it.director)}</div>` : ""}
+            ${it.runtime ? `<div>TIME: ${escapeHtml(it.runtime)} min</div>` : ""}
+          </div>
+        </div>
+      </div>
+      <p class="terminal-insp-overview">${escapeHtml(it.overview || "Sin sinopsis disponible en el catálogo local.")}</p>
+      ${it.path ? `<div class="terminal-insp-path">PATH: ${escapeHtml(it.path)}</div>` : ""}
+      <div class="terminal-insp-actions">
+        ${canDirectPlay ? `<button class="btn primary" data-act="play">[ PLAY ]</button>` : ""}
+        ${canDirectPlay ? `<button class="btn" data-act="browser">[ BROWSER ]</button>` : ""}
+        <button class="btn" data-act="open">[ VER DETALLES ]</button>
+      </div>`;
+    const pBtn = inspPane.querySelector('[data-act="play"]');
+    if (pBtn) pBtn.onclick = () => _playEntryDirect(entry, false);
+    const bBtn = inspPane.querySelector('[data-act="browser"]');
+    if (bBtn) bBtn.onclick = () => _playEntryDirect(entry, true);
+    inspPane.querySelector('[data-act="open"]').onclick = () => entry.onOpen();
+  }
+
+  entries.forEach((entry, idx) => {
+    const it = entry.item || {};
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${String(idx + 1).padStart(2, "0")}</td>
+      <td>${escapeHtml(entry.title)}</td>
+      <td>${escapeHtml(entry.sub || "-")}</td>
+      <td>${escapeHtml(_entryGenres(it).slice(0, 2).join(", "))}</td>
+      <td>${it.rating ? Number(it.rating).toFixed(1) : "-"}</td>`;
+    tr.onclick = () => renderInspector(idx);
+    tr.ondblclick = () => entry.onOpen();
+    tbody.appendChild(tr);
+  });
+
+  grid.appendChild(listPane);
+  grid.appendChild(inspPane);
+  renderInspector(0);
+}
+
+function renderSpotlightLayout(grid, entries) {
+  grid.classList.add("spotlight-layout");
+  if (!entries.length) return;
+
+  let activeIdx = 0;
+  const stage = document.createElement("section");
+  stage.className = "spotlight-stage";
+  const dock = document.createElement("div");
+  dock.className = "spotlight-dock";
+
+  function updateStage(idx) {
+    activeIdx = (idx + entries.length) % entries.length;
+    const entry = entries[activeIdx];
+    const it = entry.item || {};
+    const canDirectPlay = !entry.isCollection && !it.seasons && it.path;
+    stage.style.backgroundImage = entry.backdrop ? `url('${entry.backdrop.replace(/'/g, "%27")}')` : "none";
+    stage.innerHTML = `
+      <button class="spotlight-paddle" data-nav="-1" aria-label="Previous">‹</button>
+      <div class="spotlight-center">
+        <img class="spotlight-poster" src="${entry.poster}" alt="" onerror="this.style.background='#000'" />
+        <div class="spotlight-info">
+          <div class="spotlight-counter">${activeIdx + 1} / ${entries.length}</div>
+          <h1 class="spotlight-title">${escapeHtml(entry.title)}</h1>
+          <div class="spotlight-meta">
+            ${entry.sub ? `<span>${escapeHtml(entry.sub)}</span>` : ""}
+            ${it.rating ? `<span class="rate">★ ${Number(it.rating).toFixed(1)}</span>` : ""}
+            ${it.runtime ? `<span>${escapeHtml(it.runtime)} min</span>` : ""}
+            <span>${escapeHtml(_entryGenres(it).slice(0, 3).join(" · "))}</span>
+          </div>
+          ${it.overview ? `<p class="spotlight-overview">${escapeHtml(it.overview)}</p>` : ""}
+          <div class="spotlight-actions">
+            ${canDirectPlay ? `<button class="btn primary" data-act="play">▶ Reproducir</button>` : ""}
+            ${canDirectPlay ? `<button class="btn" data-act="browser">Ver en navegador</button>` : ""}
+            <button class="btn ${canDirectPlay ? "" : "primary"}" data-act="open">Ver detalles</button>
+          </div>
+        </div>
+      </div>
+      <button class="spotlight-paddle" data-nav="1" aria-label="Next">›</button>`;
+
+    stage.querySelectorAll(".spotlight-paddle").forEach((b) => {
+      b.onclick = () => updateStage(activeIdx + Number(b.dataset.nav));
+    });
+    const pBtn = stage.querySelector('[data-act="play"]');
+    if (pBtn) pBtn.onclick = () => _playEntryDirect(entry, false);
+    const bBtn = stage.querySelector('[data-act="browser"]');
+    if (bBtn) bBtn.onclick = () => _playEntryDirect(entry, true);
+    stage.querySelector('[data-act="open"]').onclick = () => entry.onOpen();
+
+    dock.querySelectorAll(".spotlight-thumb").forEach((el, i) => {
+      const isAct = i === activeIdx;
+      el.classList.toggle("active", isAct);
+      if (isAct) el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    });
+  }
+
+  entries.forEach((entry, idx) => {
+    const thumb = document.createElement("div");
+    thumb.className = "spotlight-thumb";
+    thumb.innerHTML = `<img src="${entry.poster}" alt="" loading="lazy" onerror="this.style.background='#000'" /><div class="spotlight-thumb-title">${escapeHtml(entry.title)}</div>`;
+    thumb.onclick = () => updateStage(idx);
+    dock.appendChild(thumb);
+  });
+
+  grid.appendChild(stage);
+  grid.appendChild(dock);
+  updateStage(0);
+
+  if (!window._spotlightKeyBound) {
+    window._spotlightKeyBound = true;
+    document.addEventListener("keydown", (e) => {
+      if (document.body.dataset.theme !== "spotlight") return;
+      if ($("libraryView")?.classList.contains("hidden")) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+      const stageEl = document.querySelector("#grid.spotlight-layout .spotlight-stage");
+      if (!stageEl) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); stageEl.querySelector('[data-nav="-1"]')?.click(); }
+      if (e.key === "ArrowRight") { e.preventDefault(); stageEl.querySelector('[data-nav="1"]')?.click(); }
+    });
+  }
+}
