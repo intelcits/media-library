@@ -1,0 +1,241 @@
+# Release Notes
+
+This file tracks every release of the **Media Library** project (formerly known as `movie-player`).
+
+Releases are cut from `release-vNN` branches and merged into `main` through a pull request.
+
+## Release v61 (PR #57) — 2026-12-02
+
+- **Add example configs**: added `linux_example.conf.json` and `win_example.conf.json`.
+
+## Release v60 (PR #56) — 2026-12-01
+
+- **Increase TMDB list fetch cap**: raised from 100 to 500 pages (up to 10,000 items) so full TMDB lists can be downloaded (e.g. the International list with 3,062 titles).
+
+## Release v59 (PR #55) — 2026-12-01
+
+- **TMDB lists progress**: sync now reports item number / total / percentage while downloading.
+
+## Release v58 (PR #54) — 2026-12-01
+
+- **Standalone TMDB lists updater**: new `update_tmdb_lists.py` script with a menu to update all lists or a single one (Watchlist, Argentina, International, Series & TV Shows); fetches all pages.
+
+## Release v57 (PR #53) — 2026-12-01
+
+- **Spanish titles + list counter**: Spanish-language movies now display their real Spanish title; the selected TMDB streaming list shows its item counter.
+
+## Release v56 (PR #52) — 2026-11-30
+
+- **Add startup log**.
+
+## Release v55 (PR #51) — 2026-11-30
+
+- **Streaming detail backdrop styling**.
+
+## Release v54 (PR #50) — 2026-11-30
+
+- **Backdrop fallback + country filter fix**.
+
+## Release v53 (PR #49) — 2026-11-30
+
+- **Streaming filters working**.
+
+## Release v52 (PR #48) — 2026-11-30
+
+- **Streaming detail backdrop CSS**.
+
+## Release v51 (PR #47) — 2026-11-30
+
+- **Streaming list full details**.
+
+## Release v50 (PR #46) — 2026-11-30
+
+- **Fix run.sh browser launch on Linux**.
+
+## Release v49 (PR #45) — 2026-11-30
+
+- **Remove remaining blur from detail view**.
+
+## Release v48 (PR #44) — 2026-11-30
+
+- **Lighter detail view transparency**.
+
+## Release v47 (PR #43) — 2026-11-30
+
+- **Remove blur from detail view**.
+
+## Release v46 (PR #42) — 2026-11-30
+
+- **Fix load_config NameError**.
+
+## Release v45 (PR #41) — 2026-11-30
+
+- **Fix playback with non-UTF8 subtitles + logging**.
+
+## Release v44 (PR #40) — 2026-11-29
+
+- **Document TMDB lists sync**.
+
+## Release v43 (PR #39) — 2026-11-29
+
+- **Local TMDB lists with Update button**.
+
+## Release v42 (PR #38) — 2026-11-29
+
+- **Remove unused TMDB LIST frame**.
+
+## Release v41 (PR #37) — 2026-11-29
+
+- **Real TMDB lists for streaming**.
+
+## Release v40 (PR #36) — 2026-11-29
+
+- **Streaming TMDB list filters**.
+
+## Release v39 (PR #35) — 2026-11-29
+
+- **Streaming view reorganization**.
+
+## Release v38 (PR #34) — 2026-11-29
+
+- **Weather widget layout**.
+
+## Release v37 (PR #33) — 2026-11-28
+
+- **Anthology folder handling**.
+
+## Release v36 (PR #32) — 2026-11-28
+
+- **Create default config on first run**.
+
+## Release v35 (PR #31) — 2026-11-28
+
+- **Settings UI improvements**.
+
+## Release v34 (PR #30) — 2026-11-28
+
+- **Mini player slim + persist volume**.
+
+## Release v33 (PR #29) — 2026-11-28
+
+- **Mini player & screensaver improvements**.
+
+## Release v32 (PR #28) — 2026-11-28
+
+- **Mini player improvements**.
+
+## Release v31 (PR #27) — 2026-11-28
+
+- **Mini MP3 player**.
+
+## Release v30 (PR #26) — 2026-11-28
+
+- **MoviePlayer V2: themes, streaming UI, config/data layout**.
+
+## Release v29 (PR #25) — 2026-11-26
+
+- **Search fixes: no forced year, decoupled name/search**.
+
+## Release v28 (PR #24) — 2026-11-26
+
+- **Reorder icons and detail control panel**.
+
+## Release v27 (PR #23) — 2026-11-26
+
+- **Server controls modal + image icons**.
+
+## Release v26 (PR #22) — 2026-11-26
+
+- **UI polish: power icon, Verdana/Tahoma, scalable fonts, run.sh fix**.
+
+## Release v25 (PR #21) — 2026-11-26
+
+- **Series Edit parity + cross-category TMDB search**.
+
+## Release v24 (PR #20) — 2026-11-25
+
+- **Default standalone scan to movies and series**.
+
+## Release v23 (PR #19) — 2026-11-25
+
+- **Add standalone library scanner with logging**.
+
+## Release v22 (PR #18) — 2026-11-25
+
+- **Fix Edit modal: TMDB search with year, URL/ID apply, name-only rename**.
+
+## Release v21 (PR #17) — 2026-11-25
+
+- **Remove Rename button from detail page; keep rename in Edit modal**.
+
+## Release v20 (PR #16) — 2026-11-25
+
+- **Detail view reorder, Edit modal, alignment fixes**.
+
+## Release v19 (PR #15) — 2026-11-25
+
+- **Fix button unicode escapes and search Clear button**.
+
+## Release v18 (PR #14) — 2026-11-25
+
+- **Better parsing, series hierarchy, movie sets, filters, UI/subtitle settings, counters**.
+
+## Release v17 (PR #13) — 2026-11-24
+
+- **TMDB trailers, cast photos, similar movies, taglines + resume playback**.
+
+## Release v16 (PR #12) — 2026-11-23
+
+- **Fullscreen mode for browser launch**.
+
+## Release v15 (PR #11) — 2026-11-23
+
+- **TMDB session ID, Google Images search, media_dirs cleanup**.
+
+## Release v14 (PR #10) — 2026-11-23
+
+- **Remove Musicals tab, add streaming favorites & TMDB watchlist**.
+
+## Release v13 (PR #9) — 2026-11-23
+
+- **PID file management fix**.
+
+## Release v12 (PR #8) — 2026-11-23
+
+- **Server controls combo box**.
+
+## Release v11 (PR #7) — 2026-11-23
+
+- **Update run.sh to match run.bat**.
+
+## Release v10 (PR #6) — 2026-11-23
+
+- **Fix run.bat taskkill block error**.
+
+## Release v9 (PR #5) — 2026-11-23
+
+- **Fix run.bat tasklist input redirection**.
+
+## Release v8 (PR #4) — 2026-11-23
+
+- **Fix run.bat timeout input redirection**.
+
+## Release v7 (PR #3) — 2026-11-23
+
+- **Fix run.bat auto-start**.
+
+## Release v6 (PR #2) — 2026-11-23
+
+- **Release v2: sort, split view, interactive scripts, kiosk mode, themes**.
+
+---
+
+Main features delivered across all releases:
+
+- **Movies & Series Edit parity**: rename lives inside the Edit modal (`/api/series/rename`, `/api/series/apply_tmdb`), full TMDB art + metadata apply for series, Save & Close.
+- **Cross-category TMDB search**: searches both movies and TV; year-filter fallback; Edit name/search decoupled; details & apply honor `media_type`.
+- **Streaming TMDB lists**: local JSON lists (`data/tmdb_lists/`) with live API fallback, filters (search/genre/country/director/actor/year/sort), full detail rendering with backdrop/poster/trailer/cast.
+- **Audio**: mini MP3 player with play/pause/volume, screensaver, persistence.
+- **UI**: themes, fonts, scalable sizes, icon order, detail control order, server modal, no blur, lighter transparency, backdrop styling.
+
+_Last release: v61 (PR #57), merged 2026-12-02._
