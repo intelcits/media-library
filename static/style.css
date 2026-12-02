@@ -10,14 +10,15 @@
   --radius: 10px;
   --fs-base: 15px;
   --font-ui: "Verdana", "Tahoma", sans-serif;
+  --header-h: 108px;
 }
 * { box-sizing: border-box; }
-html, body { margin:0; padding:0; background: var(--bg); color: var(--text); font-family: var(--font-ui); font-size: var(--fs-base); height:100%; }
+html { scroll-behavior: smooth; }
+html, body { margin:0; padding:0; background: var(--bg); color: var(--text); font-family: var(--font-ui); font-size: var(--fs-base); min-height:100%; }
 .topbar {
-  --header-h: 108px;
   display:grid; grid-template-columns:minmax(0,1fr) auto auto minmax(0,auto); align-items:center;
   height:var(--header-h); min-height:var(--header-h); padding:0 18px 0 0; background:var(--panel); border-bottom:1px solid var(--border);
-  position:sticky; top:0; z-index:5; gap:18px;
+  position:fixed; top:0; left:0; right:0; z-index:15; gap:18px;
 }
 .media-counter { color:var(--muted); font-size:calc(var(--fs-base) * 13 / 12); white-space:nowrap; }
 .brand { font-size:calc(var(--fs-base) * 20 / 15); font-weight:700; }
@@ -97,7 +98,7 @@ html, body { margin:0; padding:0; background: var(--bg); color: var(--text); fon
 .btn.big { padding:12px 22px; font-size:calc(var(--fs-base) * 16 / 15); }
 .hidden { display:none !important; }
 
-main { padding: 18px; padding-bottom: 110px; }
+main { padding: 18px; padding-top: calc(var(--header-h) + 18px); padding-bottom: 110px; }
 .empty { text-align:center; color:var(--muted); padding:60px 20px; }
 
 .grid {
@@ -153,7 +154,7 @@ main { position:relative; z-index:1; }
   .player-bar { grid-template-columns: 1fr; }
 }
 
-.modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:20; }
+.modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:30; }
 .modal-card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:20px; width:min(960px, 92vw); max-height:90vh; overflow:auto; }
 .modal-card h2, .modal-card h3 { margin-top:0; }
 .modal-card label { display:flex; align-items:center; gap:8px; margin:10px 0; font-size:calc(var(--fs-base) * 13 / 15); color:var(--muted); flex-wrap:wrap; }
@@ -210,7 +211,8 @@ main { position:relative; z-index:1; }
 .toggle-wrapper input:checked ~ .lever { top:0; box-shadow:0 -3px 5px rgba(0,0,0,.7),inset 0 2px 2px rgba(255,255,255,.6); }
 .toggle-wrapper input:checked ~ .lever::after { bottom:auto; top:-2px; }
 @media (max-width: 900px) {
-  .topbar { --header-h: 84px; display:flex; height:var(--header-h); min-height:var(--header-h); padding:0 12px 0 0; flex-wrap:wrap; }
+  :root { --header-h: 84px; }
+  .topbar { display:flex; height:var(--header-h); min-height:var(--header-h); padding:0 12px 0 0; flex-wrap:wrap; }
   .top-identity { flex:1 1 auto; justify-content:space-between; }
   .source-console { order:3; width:100%; justify-content:center; }
   .weather-widget { order:2; min-width:0; }

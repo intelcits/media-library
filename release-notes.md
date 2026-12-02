@@ -4,6 +4,13 @@ This file tracks every release of the **Media Library** project (formerly known 
 
 Releases are cut from `release-vNN` branches and merged into `main` through a pull request.
 
+## Release v65 — 2026-12-02
+
+- **Fixed header**: `.topbar` now stays fixed (`position: fixed`) across all themes including Futuristic and Sci-Fi, with `main` top padding adjusted so content is never hidden.
+- **Smooth damped scrolling**: added `scroll-behavior: smooth` and a `wheel` interpolator with delta damping/capping in `static/app.js` for smoother scrolling with Remote Mouse.
+- **Music player autoplay**: preserved `#miniPlayer` and added automatic play retry on first user interaction when browser autoplay policy blocks initial playback.
+- **Header versioning**: updated brand version in `static/index.html` from `ML v63` to `ML v65`.
+
 ## Release v64 (PR #60) — 2026-12-02
 
 - **Rename module to `media_library.py`**: `movie_player.py` → `media_library.py`, `movieplayer.db` → `medialibrary.db`, config/PID/log files renamed, `run.sh`/`run.bat`/`scan_movies.py` and all referencing files updated, env var `MOVIEPLAYER_NO_BROWSER` → `MEDIALIBRARY_NO_BROWSER`.
