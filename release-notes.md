@@ -1,6 +1,6 @@
 # Release Notes
 
-This file tracks every release of the **Media Library** project (formerly known as `movie-player`).
+This file tracks every release of the **Media Library** project (formerly known as `media-library`).
 
 Releases are cut from `release-vNN` branches and merged into `main` through a pull request.
 
@@ -130,7 +130,7 @@ Releases are cut from `release-vNN` branches and merged into `main` through a pu
 
 ## Release v30 (PR #26) — 2026-11-28
 
-- **MoviePlayer V2: themes, streaming UI, config/data layout**.
+- **MediaLibrary V2: themes, streaming UI, config/data layout**.
 
 ## Release v29 (PR #25) — 2026-11-26
 

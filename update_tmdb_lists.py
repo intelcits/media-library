@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone updater for MoviePlayer TMDB lists.
+"""Standalone updater for MediaLibrary TMDB lists.
 
 Downloads TMDB lists (watchlist, Argentina, International, Series & TV Shows)
 with full details and cached images into data/tmdb_lists/*.json.
@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import movie_player as mp
+import media_library as mp
 
 
 def progress(key, i, total, title):
@@ -22,7 +22,7 @@ def progress(key, i, total, title):
 
 
 def menu():
-    print("\n=== MoviePlayer TMDB Lists Updater ===")
+    print("\n=== MediaLibrary TMDB Lists Updater ===")
     print("1. Update ALL lists")
     print("2. Update Watchlist")
     print("3. Update Argentina movies list")

@@ -1009,13 +1009,13 @@ $("serverBtn").onclick = () => { $("serverModal").classList.remove("hidden"); se
 $("serverModalClose").onclick = () => { $("serverModal").classList.add("hidden"); setUtilityState("serverBtn", false); };
 $("serverCloseBrowserBtn").onclick = () => window.close();
 $("serverRestartBtn").onclick = async () => {
-  if (!confirm("Restart the MoviePlayer server?")) return;
+  if (!confirm("Restart the MediaLibrary server?")) return;
   $("serverModal").classList.add("hidden");
   try { await api("/api/restart", { method:"POST", headers:{"Content-Type":"application/json"}, body:"{}" }); } catch (err) {}
   document.body.innerHTML = "<div style='text-align:center;padding:60px;color:#fff;font-family:sans-serif'><h1>Restarting…</h1><p>Reload this page in a few seconds.</p></div>";
 };
 $("serverStopBtn").onclick = async () => {
-  if (!confirm("Stop the MoviePlayer server and close the browser?")) return;
+  if (!confirm("Stop the MediaLibrary server and close the browser?")) return;
   $("serverModal").classList.add("hidden");
   try { await api("/api/shutdown", { method:"POST", headers:{"Content-Type":"application/json"}, body:"{}" }); } catch (err) {}
   setTimeout(() => window.close(), 800);

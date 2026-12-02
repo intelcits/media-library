@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# MoviePlayer launcher for Ubuntu/Linux
+# MediaLibrary launcher for Ubuntu/Linux
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE" || exit 1
-PIDFILE="$HERE/data/run/movie_player.pid"
+PIDFILE="$HERE/data/run/media_library.pid"
 LOGDIR="$HERE/data/logs"
-LOGFILE="$LOGDIR/movie_player.log"
+LOGFILE="$LOGDIR/media_library.log"
 
 find_python() {
   if command -v python3 >/dev/null 2>&1; then
@@ -28,7 +28,7 @@ is_running() {
 start_app() {
   OLD="$(read_pid || true)"
   if is_running "$OLD"; then
-      echo "MoviePlayer already running (PID $OLD)."
+      echo "MediaLibrary already running (PID $OLD)."
       return
   fi
   rm -f "$PIDFILE"
@@ -38,24 +38,24 @@ start_app() {
     return 1
   fi
   mkdir -p "$LOGDIR"
-  echo "Starting MoviePlayer with $PY..."
-  export MOVIEPLAYER_NO_BROWSER=1
-  nohup "$PY" "$HERE/movie_player.py" >>"$LOGFILE" 2>&1 &
+  echo "Starting MediaLibrary with $PY..."
+  export MEDIALIBRARY_NO_BROWSER=1
+  nohup "$PY" "$HERE/media_library.py" >>"$LOGFILE" 2>&1 &
   LAUNCH_PID=$!
   sleep 2
   PID="$(read_pid || true)"
   if is_running "$PID"; then
     echo "Started (PID $PID). Log: $LOGFILE"
   elif is_running "$LAUNCH_PID"; then
-    echo "MoviePlayer is still starting (PID $LAUNCH_PID). Log: $LOGFILE"
+    echo "MediaLibrary is still starting (PID $LAUNCH_PID). Log: $LOGFILE"
   else
-    echo "MoviePlayer failed to start. Check: $LOGFILE"
+    echo "MediaLibrary failed to start. Check: $LOGFILE"
     return 1
   fi
   # Open browser
   PORT=8765
-  if [ -f "$HERE/config/movie_player.conf.json" ]; then
-    _p=$(python3 -c "import json,sys; print(json.load(open('$HERE/config/movie_player.conf.json')).get('port',8765))" 2>/dev/null)
+  if [ -f "$HERE/config/media_library.conf.json" ]; then
+    _p=$(python3 -c "import json,sys; print(json.load(open('$HERE/config/media_library.conf.json')).get('port',8765))" 2>/dev/null)
     [ -n "$_p" ] && PORT="$_p"
   fi
   if command -v xdg-open >/dev/null 2>&1; then
@@ -76,7 +76,7 @@ stop_app() {
     echo "Stopped (PID $PID)."
   else
     rm -f "$PIDFILE"
-    echo "MoviePlayer is not running."
+    echo "MediaLibrary is not running."
   fi
 }
 
@@ -87,7 +87,7 @@ case "${1:-}" in
   menu)
     while true; do
       echo ""
-      echo "=== MoviePlayer ==="
+      echo "=== MediaLibrary ==="
       echo "1. Start"
       echo "2. Stop"
       echo "3. Restart"

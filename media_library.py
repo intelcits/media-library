@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MoviePlayer - local movie library player.
+MediaLibrary - local movie library player.
 Backend: pure-Python (stdlib) HTTP server. Uses ffplay/ffprobe/ffmpeg.
 Cross-platform: Windows 10 and Ubuntu 20.04.
-Run: python movie_player.py   (opens http://127.0.0.1:8765)
+Run: python media_library.py   (opens http://127.0.0.1:8765)
 """
 import http.server
 import json
@@ -34,17 +34,17 @@ DATA_DIR = HERE / "data"
 CACHE_DIR = DATA_DIR / "cache"
 LOG_DIR = DATA_DIR / "logs"
 RUNTIME_DIR = DATA_DIR / "run"
-CONFIG_FILE = CONFIG_DIR / "movie_player.conf.json"
-LEGACY_CONFIG_FILE = HERE / "movie_player.conf.json"
+CONFIG_FILE = CONFIG_DIR / "media_library.conf.json"
+LEGACY_CONFIG_FILE = HERE / "media_library.conf.json"
 LEGACY_CACHE_DIR = HERE / ".cache"
 LEGACY_LOG_DIR = HERE / "logs"
-LEGACY_PID_FILE = HERE / "movie_player.pid"
+LEGACY_PID_FILE = HERE / "media_library.pid"
 THUMB_DIR = CACHE_DIR / "thumbs"
 VTT_DIR = CACHE_DIR / "vtt"
 TMDB_CACHE_FILE = CACHE_DIR / "tmdb.json"
-DB_PATH = DATA_DIR / "movieplayer.db"
+DB_PATH = DATA_DIR / "medialibrary.db"
 IMAGES_DIR = CACHE_DIR / "images"
-PID_FILE = RUNTIME_DIR / "movie_player.pid"
+PID_FILE = RUNTIME_DIR / "media_library.pid"
 TMDB_LISTS_DIR = DATA_DIR / "tmdb_lists"
 
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".m4v", ".mpg", ".mpeg", ".wmv",
@@ -104,7 +104,7 @@ def migrate_legacy_layout():
             pass
     # Older V2 builds kept the SQLite file inside the cache directory.
     # Promote a populated database when the new data root is empty or absent.
-    legacy_db = CACHE_DIR / "movieplayer.db"
+    legacy_db = CACHE_DIR / "medialibrary.db"
     try:
         def has_movies(path):
             if not path.exists():
@@ -116,7 +116,7 @@ def migrate_legacy_layout():
                 conn.close()
         if has_movies(legacy_db) and not has_movies(DB_PATH):
             if DB_PATH.exists():
-                backup = DATA_DIR / "movieplayer.db.empty-before-migration"
+                backup = DATA_DIR / "medialibrary.db.empty-before-migration"
                 if not backup.exists():
                     shutil.move(str(DB_PATH), str(backup))
                 else:
@@ -130,7 +130,7 @@ def migrate_legacy_layout():
 def mp_log(msg):
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(LOG_DIR / "movieplayer.log", "a", encoding="utf-8") as f:
+        with open(LOG_DIR / "medialibrary.log", "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " " + str(msg) + "\n")
     except Exception:
         pass
@@ -1189,7 +1189,7 @@ def tmdb_details_tv(tv_id):
         })
     out = {
         "tmdb_id": data.get("id"),
-        "title": data.get("name"),
+        "title": data.get("original_name") or data.get("name"),
         "year": (data.get("first_air_date") or "")[:4],
         "overview": data.get("overview"),
         "tagline": data.get("tagline"),
@@ -1349,7 +1349,7 @@ def tmdb_details(tmdb_id, language=None):
     collection_id = coll.get("id") if coll else None
     out = {
         "tmdb_id": data.get("id"),
-        "title": data.get("title"),
+        "title": data.get("original_title") or data.get("title"),
         "year": (data.get("release_date") or "")[:4],
         "overview": data.get("overview"),
         "tagline": data.get("tagline"),
@@ -1512,7 +1512,7 @@ def current_position():
 
 def _focus_ffplay():
     time.sleep(1.5)
-    title = "MoviePlayer"
+    title = "MediaLibrary"
     try:
         if os.name == "nt":
             import ctypes
@@ -1596,7 +1596,7 @@ def ass_color(hex_color):
 
 
 def _launch_ffplay(path, sub, pos, volume, gen):
-    cmd = [tool_path("ffplay"), "-window_title", "MoviePlayer",
+    cmd = [tool_path("ffplay"), "-window_title", "MediaLibrary",
            "-autoexit", "-ss", f"{pos:.3f}", "-volume", str(int(volume))]
     if sub:
         sub = _ensure_utf8_sub(sub)
@@ -2158,9 +2158,11 @@ def tmdb_list(list_id):
                 if not mt:
                     mt = "tv" if m.get("first_air_date") and not m.get("release_date") else "movie"
                 title = m.get("title") or m.get("name")
-                # Use Spanish original title for Spanish-language movies
-                if m.get("original_language") == "es" and m.get("original_title"):
-                    title = m.get("original_title")
+                # Use Spanish original title for Spanish-language movies/series
+                if m.get("original_language") == "es" and (m.get("original_title") or m.get("original_name")):
+                    title = m.get("original_title") or m.get("original_name")
+                elif mt == "tv" and m.get("original_name") and m.get("original_name") != (m.get("name") or ""):
+                    title = m.get("original_name")
                 out.append({
                     "id": m.get("id"),
                     "title": title,
@@ -2453,6 +2455,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         items = []
                         for m in (r.json().get("results") or [])[:12]:
                             name = m.get("title") if media_type == "movie" else m.get("name")
+                            orig = m.get("original_title") if media_type == "movie" else m.get("original_name")
+                            if m.get("original_language") == "es" and orig:
+                                name = orig
                             date = m.get("release_date") if media_type == "movie" else m.get("first_air_date")
                             items.append({
                                 "id": m.get("id"),
@@ -3241,7 +3246,7 @@ class ThreadingServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def open_browser(url):
-    if os.environ.get("MOVIEPLAYER_NO_BROWSER"):
+    if os.environ.get("MEDIALIBRARY_NO_BROWSER"):
         return
     kiosk = bool(CFG.get("kiosk_mode", False))
     fullscreen = bool(CFG.get("fullscreen", True))
@@ -3304,13 +3309,13 @@ def remove_pid_file():
 def main():
     global HTTPD
     write_pid_file()
-    mp_log("MoviePlayer starting")
+    mp_log("MediaLibrary starting")
     host = CFG.get("host", "127.0.0.1")
     port = int(CFG.get("port", 8765))
     httpd = ThreadingServer((host, port), Handler)
     HTTPD = httpd
     url = f"http://{host}:{port}/"
-    print(f"MoviePlayer running at {url}")
+    print(f"MediaLibrary running at {url}")
     print("Press Ctrl+C to stop.")
     threading.Thread(target=lambda: (time.sleep(1.0), open_browser(url)), daemon=True).start()
     try:

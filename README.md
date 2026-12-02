@@ -1,10 +1,10 @@
-# MoviePlayer V2 · Retro Reel
+# MediaLibrary V2 · Retro Reel
 
 V2 mantiene el reproductor local de V1 y añade una interfaz inspirada en un videoclub de los 80/90. En el tema `Retro Reel`, la biblioteca se muestra en góndolas separadas por género para Movies y Series, con cajas más pequeñas y varias filas cuando hay suficiente contenido.
 
 Además incluye skins de grilla independientes: `Vintage (Metropolis)`, `Moderno`, `Futurista`, `Terror`, `Ciencia ficción`, `Pulp Fiction`, `Star Wars`, `Indiana Jones`, `WWII` y `Pink Floyd`. Los cinco últimos incorporan fondos gráficos locales y tratamiento visual propio. Se seleccionan desde Settings y no alteran la navegación por góndolas del tema de videoclub.
 
-Esta copia es independiente de `movie-player V1`. Su tema activo por defecto es `Retro Reel (Videoclub)` y puede cambiarse desde Settings. Al elegir cualquiera de los temas anteriores se recupera la grilla original de V1.
+Esta copia es independiente de `media-library V1`. Su tema activo por defecto es `Retro Reel (Videoclub)` y puede cambiarse desde Settings. Al elegir cualquiera de los temas anteriores se recupera la grilla original de V1.
 
 A smart, easy local movie player with an HTML control panel.
 Uses `ffplay` (playback), `ffprobe` (metadata) and `ffmpeg` (thumbnails, subtitles conversion).
@@ -28,10 +28,10 @@ chmod +x run.sh
 Or directly:
 ```
 # Windows PowerShell
-py -3 movie_player.py
+py -3 media_library.py
 
 # Ubuntu
-python3 movie_player.py
+python3 media_library.py
 ```
 Then open http://127.0.0.1:8765
 
@@ -40,21 +40,21 @@ Then open http://127.0.0.1:8765
 Source code and static assets stay in the project root and `static/`. Runtime state is kept separately:
 
 ```text
-config/movie_player.conf.json       Local configuration (not committed)
-config/movie_player.conf.example.json Safe configuration template
-data/movieplayer.db                 SQLite database
+config/media_library.conf.json       Local configuration (not committed)
+config/media_library.conf.example.json Safe configuration template
+data/medialibrary.db                 SQLite database
 data/cache/                         TMDB JSON, images, thumbnails and subtitles
 data/logs/                          Application and scan logs
 data/run/                           PID and scan lock files
 ```
 
-The first start after upgrading detects the old root-level layout and migrates `.cache/`, `logs/` and the PID file. The old configuration is copied to `config/movie_player.conf.json` so existing settings remain available; the root copy can then be removed safely.
+The first start after upgrading detects the old root-level layout and migrates `.cache/`, `logs/` and the PID file. The old configuration is copied to `config/media_library.conf.json` so existing settings remain available; the root copy can then be removed safely.
 
 ## Standalone scan (no app required)
 
-`scan_movies.py` scans the folders declared in `config/movie_player.conf.json`, enriches new or changed files, and updates the SQLite database in `data/movieplayer.db` **without starting the web server**. It can be run on demand or scheduled. By default it scans **both movies and series**; use `--category` to restrict it.
+`scan_movies.py` scans the folders declared in `config/media_library.conf.json`, enriches new or changed files, and updates the SQLite database in `data/medialibrary.db` **without starting the web server**. It can be run on demand or scheduled. By default it scans **both movies and series**; use `--category` to restrict it.
 
-Keep `scan_movies.py` in the same folder as `movie_player.py`.
+Keep `scan_movies.py` in the same folder as `media_library.py`.
 
 ```
 python scan_movies.py                    # movies and series, incremental (fast)
@@ -70,10 +70,10 @@ Each run writes a UTF-8 log to `data/logs/scan_<date>_<time>_<pid>.log` and also
 Scheduling examples:
 ```
 # Windows Task Scheduler (daily at 03:00)
-schtasks /Create /TN "MoviePlayer Scan" /SC DAILY /ST 03:00 /TR "\"C:\Python313\python.exe\" \"C:\tools\AI\OpenCode\Test\movie-player\scan_movies.py\""
+schtasks /Create /TN "MediaLibrary Scan" /SC DAILY /ST 03:00 /TR "\"C:\Python313\python.exe\" \"C:\tools\AI\OpenCode\Test\media-library\scan_movies.py\""
 
 # cron (Linux, daily at 03:00)
-0 3 * * * cd /opt/movie-player && /usr/bin/python3 scan_movies.py
+0 3 * * * cd /opt/media-library && /usr/bin/python3 scan_movies.py
 ```
 
 Notes:
@@ -83,7 +83,7 @@ Notes:
 
 ## Features
 - Scan library folders for movies (mkv, mp4, avi, mov, webm, ...)
-- SQLite metadata database (`data/movieplayer.db`) with per-movie details: title, year, overview, genres, runtime, director, cast, country, rating, duration, codec.
+- SQLite metadata database (`data/medialibrary.db`) with per-movie details: title, year, overview, genres, runtime, director, cast, country, rating, duration, codec.
 - TMDB posters, backdrops, overviews, taglines, ratings, genres, cast, director, country (paste your TMDB v3 API key in Settings).
 - Rich detail view: tagline, YouTube trailer embed, cast photos, and a "similar movies" strip from TMDB.
 - Better title parsing (strips release tags, codecs, brackets, audio channels, leading numbering, and James Bond branding).
@@ -97,8 +97,8 @@ Notes:
 - Subtitle size and color settings (ffplay force_style + browser player ::cue).
 - Movies/Series counters in the top bar.
 - Cached metadata images (`data/cache/images/`) so they are not re-downloaded.
-- Runtime data is separated from source code: configuration is in `config/`, the SQLite database is in `data/movieplayer.db`, cache files are in `data/cache/`, logs are in `data/logs/`, and PID/lock files are in `data/run/`.
-- On first start after upgrading, the old root-level `.cache/`, `logs/`, `movie_player.conf.json` and PID file are detected and migrated or copied automatically.
+- Runtime data is separated from source code: configuration is in `config/`, the SQLite database is in `data/medialibrary.db`, cache files are in `data/cache/`, logs are in `data/logs/`, and PID/lock files are in `data/run/`.
+- On first start after upgrading, the old root-level `.cache/`, `logs/`, `media_library.conf.json` and PID file are detected and migrated or copied automatically.
 - On scan, deleted files are removed from the DB and changed files are re-enriched.
 - When TMDB has no poster, a frame from the movie (ffmpeg thumbnail) is used as fallback art.
 - Filters: name, country, director, year, actor, genre.
