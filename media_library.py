@@ -75,6 +75,17 @@ DEFAULT_CONFIG = {
     "sub_color": "#ffffff",
     "music_dir": "",
     "screensaver_timeout": 5,
+    "stream_providers": {
+        "vidsrc_to": "https://vidsrc.to",
+        "vidsrc_sh": "https://vidsrc.sh",
+        "yapgrid": "https://yapgrid.com",
+        "vidlink": "https://vidlink.pro",
+        "embedwave": "https://embedwave.cc",
+        "autoembed": "https://autoembed.co",
+        "twoembed": "https://www.2embed.cc",
+        "torrentio": "https://torrentio.strem.fun",
+        "mediafusion": "https://mediafusion.elfhosted.com",
+    },
 }
 
 
@@ -165,6 +176,10 @@ def load_config():
     for k in ("movie_dirs", "series_dirs"):
         cfg.setdefault(k, [])
     cfg.setdefault("tmdb_session_id", "")
+    sp_defaults = dict(DEFAULT_CONFIG["stream_providers"])
+    sp_user = cfg.get("stream_providers") if isinstance(cfg.get("stream_providers"), dict) else {}
+    sp_defaults.update({k: v for k, v in sp_user.items() if v})
+    cfg["stream_providers"] = sp_defaults
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -2149,6 +2164,111 @@ def fetch_tmdb_tv_details(tmdb_id, season=None):
     return data
 
 
+def resolve_imdb_id(media_type, tmdb_id):
+    """Resolve IMDb ID (tt...) from TMDB ID using external_ids."""
+    key = (CFG.get("tmdb_api_key") or "").strip()
+    tid = str(tmdb_id or "").strip()
+    if not key or not HAS_REQUESTS or not tid.isdigit():
+        return None
+    mtype = "tv" if media_type == "tv" else "movie"
+    cache_key = ("imdb_map", mtype, tid)
+    cached = _TMDB_STREAM_CACHE.get(cache_key)
+    if cached and (time.time() - cached["ts"]) < 86400:
+        return cached["imdb_id"]
+    try:
+        r = requests.get(
+            f"https://api.themoviedb.org/3/{mtype}/{tid}/external_ids",
+            params={"api_key": key},
+            timeout=10,
+        )
+        if r.status_code == 200:
+            imdb_id = r.json().get("imdb_id")
+            if imdb_id:
+                _TMDB_STREAM_CACHE[cache_key] = {"ts": time.time(), "imdb_id": imdb_id}
+                return imdb_id
+    except Exception:
+        pass
+    return None
+
+
+def fetch_p2p_streams(media_type="movie", tmdb_id=None, imdb_id=None, season=None, episode=None, addon="all"):
+    """Query Stremio-compatible P2P addons (Torrentio, MediaFusion) for magnet/direct streams."""
+    if not HAS_REQUESTS:
+        return {"imdb_id": imdb_id, "streams": [], "errors": ["requests library not available"]}
+
+    mtype = "tv" if media_type in ("tv", "series") else "movie"
+    resolved_imdb = (imdb_id or "").strip() or resolve_imdb_id(mtype, tmdb_id)
+    if not resolved_imdb:
+        return {"imdb_id": None, "streams": [], "errors": ["Could not resolve IMDb ID for this title."]}
+
+    providers = CFG.get("stream_providers") or {}
+    targets = []
+    if addon in ("all", "torrentio"):
+        base = (providers.get("torrentio") or "https://torrentio.strem.fun").rstrip("/")
+        if base:
+            targets.append(("Torrentio", base))
+    if addon in ("all", "mediafusion"):
+        base = (providers.get("mediafusion") or "https://mediafusion.elfhosted.com").rstrip("/")
+        if base:
+            targets.append(("MediaFusion", base))
+
+    if mtype == "tv":
+        s_num = int(season) if str(season or "").isdigit() else 1
+        e_num = int(episode) if str(episode or "").isdigit() else 1
+        stream_path = f"/stream/series/{resolved_imdb}:{s_num}:{e_num}.json"
+    else:
+        stream_path = f"/stream/movie/{resolved_imdb}.json"
+
+    all_streams = []
+    errors = []
+
+    def _query_addon(pair):
+        label, base_url = pair
+        url = base_url + stream_path
+        try:
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+            if r.status_code != 200:
+                return label, [], f"{label} returned HTTP {r.status_code}"
+            raw_list = r.json().get("streams") or []
+            parsed = []
+            for st in raw_list[:25]:
+                info_hash = (st.get("infoHash") or "").strip().lower()
+                direct_url = (st.get("url") or "").strip()
+                title_raw = (st.get("title") or st.get("description") or st.get("name") or "Stream").strip()
+                name_raw = (st.get("name") or label).strip()
+                magnet = None
+                if info_hash:
+                    dn = urllib.parse.quote(title_raw.splitlines()[0][:120])
+                    trackers = [s[8:] for s in (st.get("sources") or []) if isinstance(s, str) and s.startswith("tracker:")]
+                    if not trackers:
+                        trackers = [
+                            "udp://tracker.opentrackr.org:1337/announce",
+                            "udp://open.stealth.si:80/announce",
+                            "udp://tracker.torrent.eu.org:451/announce",
+                        ]
+                    tr_qs = "".join(f"&tr={urllib.parse.quote(tr)}" for tr in trackers[:6])
+                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={dn}{tr_qs}"
+                parsed.append({
+                    "provider": label,
+                    "name": name_raw,
+                    "title": title_raw,
+                    "infoHash": info_hash or None,
+                    "magnet": magnet,
+                    "direct_url": direct_url or None,
+                })
+            return label, parsed, None
+        except Exception as exc:
+            return label, [], f"{label}: {exc}"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for _lbl, items, err in pool.map(_query_addon, targets):
+            all_streams.extend(items)
+            if err:
+                errors.append(err)
+
+    return {"imdb_id": resolved_imdb, "streams": all_streams, "errors": errors}
+
+
 def get_streaming_sites():
     fetch_streaming_sites()
     conn = db_conn()
@@ -3022,6 +3142,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             season_raw = qs.get("season", [None])[0]
             season_val = int(season_raw) if (season_raw is not None and str(season_raw).isdigit()) else None
             self._json(fetch_tmdb_tv_details(tid, season=season_val))
+            return
+        if path == "/api/streaming/p2p/streams":
+            mtype = (qs.get("type", ["movie"])[0] or "movie").strip().lower()
+            tid = (qs.get("tmdb_id", [""])[0] or "").strip()
+            imdb_id = (qs.get("imdb_id", [""])[0] or "").strip()
+            s_raw = qs.get("season", [""])[0]
+            e_raw = qs.get("episode", [""])[0]
+            addon = (qs.get("addon", ["all"])[0] or "all").strip().lower()
+            self._json(fetch_p2p_streams(
+                media_type=mtype,
+                tmdb_id=tid or None,
+                imdb_id=imdb_id or None,
+                season=s_raw or None,
+                episode=e_raw or None,
+                addon=addon,
+            ))
             return
         if path == "/api/streaming/search":
             q = urllib.parse.unquote(qs.get("q", [""])[0] or "")

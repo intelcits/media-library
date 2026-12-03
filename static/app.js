@@ -142,6 +142,19 @@ function applyUiPrefs() {
   try { localStorage.setItem("mp_ui_font_size", String(size)); } catch (e) {}
 }
 
+const DEFAULT_STREAM_PROVIDERS = {
+  vidsrc_to: "https://vidsrc.to",
+  vidsrc_sh: "https://vidsrc.sh",
+  yapgrid: "https://yapgrid.com",
+  vidlink: "https://vidlink.pro",
+  embedwave: "https://embedwave.cc",
+  autoembed: "https://autoembed.co",
+  twoembed: "https://www.2embed.cc",
+  torrentio: "https://torrentio.strem.fun",
+  mediafusion: "https://mediafusion.elfhosted.com",
+};
+window._streamProviders = { ...DEFAULT_STREAM_PROVIDERS };
+
 async function loadConfig() {
   const cfg = await api("/api/config");
   $("sHost").value = cfg.host || "127.0.0.1";
@@ -159,6 +172,17 @@ async function loadConfig() {
   $("sScreensaver").value = cfg.screensaver_timeout || 5;
   $("sSubSize").value = cfg.sub_size || 28;
   $("sSubColor").value = cfg.sub_color || "#ffffff";
+  const sp = { ...DEFAULT_STREAM_PROVIDERS, ...(cfg.stream_providers || {}) };
+  window._streamProviders = sp;
+  if ($("spVidsrcTo")) $("spVidsrcTo").value = sp.vidsrc_to || "";
+  if ($("spVidsrcSh")) $("spVidsrcSh").value = sp.vidsrc_sh || "";
+  if ($("spYapgrid")) $("spYapgrid").value = sp.yapgrid || "";
+  if ($("spVidlink")) $("spVidlink").value = sp.vidlink || "";
+  if ($("spEmbedwave")) $("spEmbedwave").value = sp.embedwave || "";
+  if ($("spAutoembed")) $("spAutoembed").value = sp.autoembed || "";
+  if ($("spTwoembed")) $("spTwoembed").value = sp.twoembed || "";
+  if ($("spTorrentio")) $("spTorrentio").value = sp.torrentio || "";
+  if ($("spMediafusion")) $("spMediafusion").value = sp.mediafusion || "";
   applyUiPrefs();
   refreshLibLists();
   populateLibSelect();
@@ -1058,7 +1082,19 @@ $("sSave").onclick = async () => {
     screensaver_timeout: parseInt($("sScreensaver").value) || 5,
     sub_size: parseInt($("sSubSize").value) || 28,
     sub_color: $("sSubColor").value || "#ffffff",
+    stream_providers: {
+      vidsrc_to: ($("spVidsrcTo")?.value || DEFAULT_STREAM_PROVIDERS.vidsrc_to).trim().replace(/\/+$/, ""),
+      vidsrc_sh: ($("spVidsrcSh")?.value || DEFAULT_STREAM_PROVIDERS.vidsrc_sh).trim().replace(/\/+$/, ""),
+      yapgrid: ($("spYapgrid")?.value || DEFAULT_STREAM_PROVIDERS.yapgrid).trim().replace(/\/+$/, ""),
+      vidlink: ($("spVidlink")?.value || DEFAULT_STREAM_PROVIDERS.vidlink).trim().replace(/\/+$/, ""),
+      embedwave: ($("spEmbedwave")?.value || DEFAULT_STREAM_PROVIDERS.embedwave).trim().replace(/\/+$/, ""),
+      autoembed: ($("spAutoembed")?.value || DEFAULT_STREAM_PROVIDERS.autoembed).trim().replace(/\/+$/, ""),
+      twoembed: ($("spTwoembed")?.value || DEFAULT_STREAM_PROVIDERS.twoembed).trim().replace(/\/+$/, ""),
+      torrentio: ($("spTorrentio")?.value || DEFAULT_STREAM_PROVIDERS.torrentio).trim().replace(/\/+$/, ""),
+      mediafusion: ($("spMediafusion")?.value || DEFAULT_STREAM_PROVIDERS.mediafusion).trim().replace(/\/+$/, ""),
+    },
   };
+  window._streamProviders = cfg.stream_providers;
   await api("/api/config", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(cfg) });
   try { localStorage.setItem("mp_sub_size", String(cfg.sub_size)); localStorage.setItem("mp_sub_color", cfg.sub_color); } catch(e){}
   applyTheme(cfg.theme);
@@ -1396,9 +1432,12 @@ async function loadStreamingSites(refresh = false) {
 let vidsrcKind = "movies";
 let vidsrcPage = 1;
 let vidsrcLoadedOnce = false;
+let p2pKind = "movies";
+let p2pPage = 1;
+let p2pLoadedOnce = false;
 
 function switchStreamSubtab(tab) {
-  const map = { discover: "streamTabDiscover", tmdb: "streamTabTmdb", sites: "streamTabSites" };
+  const map = { discover: "streamTabDiscover", p2p: "streamTabP2p", tmdb: "streamTabTmdb", sites: "streamTabSites" };
   document.querySelectorAll(".stream-subtab").forEach((btn) => {
     const active = btn.dataset.streamTab === tab;
     btn.classList.toggle("is-active", active);
@@ -1409,6 +1448,7 @@ function switchStreamSubtab(tab) {
     const el = $(id);
     if (el) el.classList.toggle("hidden", key !== tab);
   });
+  if (tab === "p2p" && !p2pLoadedOnce) loadP2pLatest();
 }
 
 document.querySelectorAll(".stream-subtab").forEach((btn) => {
@@ -1422,33 +1462,70 @@ function formatSE(season, episode) {
 
 function buildVidsrcEmbedUrl({ tmdbId, imdbId, type, season = null, episode = null, subUrl = "" }) {
   const provider = $("streamProvider")?.value || "vidsrc.to";
+  const sp = window._streamProviders || DEFAULT_STREAM_PROVIDERS;
+  const baseOf = (key, fallback) => (sp[key] || fallback).replace(/\/+$/, "");
   const id = tmdbId || imdbId;
   let url = "";
   if (provider === "vidsrc.sh") {
+    const base = baseOf("vidsrc_sh", "https://vidsrc.sh");
     const param = tmdbId ? `tmdb=${encodeURIComponent(tmdbId)}` : `imdb=${encodeURIComponent(imdbId)}`;
     if (type === "tv") {
-      url = `https://vidsrc.sh/embed/tv?${param}`;
+      url = `${base}/embed/tv?${param}`;
       if (season != null) url += `&season=${season}`;
       if (season != null && episode != null) url += `&episode=${episode}`;
     } else {
-      url = `https://vidsrc.sh/embed/movie?${param}`;
+      url = `${base}/embed/movie?${param}`;
     }
   } else if (provider === "yapgrid.com") {
+    const base = baseOf("yapgrid", "https://yapgrid.com");
     const yId = tmdbId || id;
     if (type === "tv") {
-      url = `https://yapgrid.com/embed/tv/${encodeURIComponent(yId)}`;
+      url = `${base}/embed/tv/${encodeURIComponent(yId)}`;
       if (season != null) url += `/${season}`;
       if (season != null && episode != null) url += `/${episode}`;
     } else {
-      url = `https://yapgrid.com/embed/movie/${encodeURIComponent(yId)}`;
+      url = `${base}/embed/movie/${encodeURIComponent(yId)}`;
+    }
+  } else if (provider === "vidlink.pro") {
+    const base = baseOf("vidlink", "https://vidlink.pro");
+    const vId = tmdbId || id;
+    if (type === "tv") {
+      url = `${base}/tv/${encodeURIComponent(vId)}/${season || 1}/${episode || 1}`;
+    } else {
+      url = `${base}/movie/${encodeURIComponent(vId)}`;
+    }
+  } else if (provider === "embedwave.cc") {
+    const base = baseOf("embedwave", "https://embedwave.cc");
+    if (type === "tv") {
+      url = `${base}/embed/tv/${encodeURIComponent(id)}`;
+      if (season != null) url += `/${season}`;
+      if (season != null && episode != null) url += `/${episode}`;
+    } else {
+      url = `${base}/embed/movie/${encodeURIComponent(id)}`;
+    }
+  } else if (provider === "autoembed.co") {
+    const base = baseOf("autoembed", "https://autoembed.co");
+    const aId = tmdbId || id;
+    if (type === "tv") {
+      url = `${base}/tv/tmdb/${encodeURIComponent(aId)}-${season || 1}-${episode || 1}`;
+    } else {
+      url = `${base}/movie/tmdb/${encodeURIComponent(aId)}`;
+    }
+  } else if (provider === "2embed.cc") {
+    const base = baseOf("twoembed", "https://www.2embed.cc");
+    if (type === "tv") {
+      url = `${base}/embedtv/${encodeURIComponent(id)}&s=${season || 1}&e=${episode || 1}`;
+    } else {
+      url = `${base}/embed/${encodeURIComponent(id)}`;
     }
   } else {
+    const base = baseOf("vidsrc_to", "https://vidsrc.to");
     if (type === "tv") {
-      url = `https://vidsrc.to/embed/tv/${encodeURIComponent(id)}`;
+      url = `${base}/embed/tv/${encodeURIComponent(id)}`;
       if (season != null) url += `/${season}`;
       if (season != null && episode != null) url += `/${episode}`;
     } else {
-      url = `https://vidsrc.to/embed/movie/${encodeURIComponent(id)}`;
+      url = `${base}/embed/movie/${encodeURIComponent(id)}`;
     }
   }
   if (subUrl && /^https?:\/\//i.test(subUrl)) {
@@ -1806,6 +1883,346 @@ document.querySelectorAll(".vidsrc-kind-btn").forEach((btn) => {
 $("vidsrcPrevPage")?.addEventListener("click", () => { if (vidsrcPage > 1) { vidsrcPage--; loadVidsrcLatest(); } });
 $("vidsrcNextPage")?.addEventListener("click", () => { vidsrcPage++; loadVidsrcLatest(); });
 $("vidsrcRefreshBtn")?.addEventListener("click", () => loadVidsrcLatest(true));
+
+// ---- P2P & Direct (Stremio Torrentio / MediaFusion) ----
+async function openP2pStreams(it, title, year, season = null, episode = null) {
+  const panel = $("p2pStreamsPanel");
+  if (!panel) return;
+  const tmdbId = it.tmdb_id || it.id || "";
+  const imdbId = it.imdb_id || "";
+  const type = it._type === "tv" ? "tv" : "movie";
+  const addon = $("p2pAddonSelect")?.value || "all";
+  const suffix = type === "tv" && season != null ? ` · ${formatSE(season, episode ?? 1)}` : "";
+
+  panel.classList.remove("hidden");
+  panel.innerHTML = `<div class="tv-explorer-loading">Querying P2P addons for ${escapeHtml(title)}${escapeHtml(suffix)}…</div>`;
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  let data;
+  try {
+    const params = new URLSearchParams({ type, addon });
+    if (tmdbId) params.set("tmdb_id", tmdbId);
+    if (imdbId) params.set("imdb_id", imdbId);
+    if (season != null) params.set("season", season);
+    if (episode != null) params.set("episode", episode);
+    data = await api(`/api/streaming/p2p/streams?${params.toString()}`);
+  } catch (e) {
+    data = { streams: [], errors: [e.message] };
+  }
+
+  const streams = data.streams || [];
+  const errs = data.errors || [];
+  panel.innerHTML = `
+    <div class="tv-explorer-head">
+      <div>
+        <h4>${escapeHtml(title)}${year ? ` (${year})` : ""}${escapeHtml(suffix)}</h4>
+        <p class="muted">${data.imdb_id ? `IMDb: ${escapeHtml(data.imdb_id)} · ` : ""}${streams.length} stream(s) found${errs.length ? ` · Warnings: ${escapeHtml(errs.join("; "))}` : ""}</p>
+      </div>
+      <button type="button" class="btn small" id="p2pPanelClose">✕ Close</button>
+    </div>
+    <div class="tv-episodes-list" id="p2pStreamsList"></div>`;
+
+  panel.querySelector("#p2pPanelClose").onclick = () => {
+    panel.classList.add("hidden");
+    panel.innerHTML = "";
+  };
+
+  const list = panel.querySelector("#p2pStreamsList");
+  if (!streams.length) {
+    list.innerHTML = `<div class="muted">No P2P or direct streams returned for this title.</div>`;
+    return;
+  }
+
+  streams.forEach((st) => {
+    const row = document.createElement("div");
+    row.className = "p2p-stream-row";
+    row.innerHTML = `
+      <div class="p2p-stream-info">
+        <div class="p2p-stream-name">${escapeHtml(st.name || st.provider)}</div>
+        <div class="p2p-stream-title">${escapeHtml(st.title)}</div>
+      </div>
+      <div class="p2p-stream-actions">
+        ${st.direct_url ? `<a class="btn small primary" href="${escapeHtml(st.direct_url)}" target="_blank" rel="noopener noreferrer nofollow">▶ Direct</a>` : ""}
+        ${st.magnet ? `<a class="btn small primary" href="${escapeHtml(st.magnet)}">🧲 Magnet</a><button type="button" class="btn small copy-magnet-btn">Copy</button>` : ""}
+      </div>`;
+    row.querySelector(".copy-magnet-btn")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(st.magnet);
+        const btn = row.querySelector(".copy-magnet-btn");
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+      } catch (e) {}
+    });
+    list.appendChild(row);
+  });
+}
+
+async function openP2pTvExplorer(it, title, year, preSeason = null, preEpisode = null) {
+  const explorer = $("p2pTvExplorer");
+  if (!explorer) return;
+  const tmdbId = it.tmdb_id || it.id;
+  explorer.classList.remove("hidden");
+  explorer.innerHTML = `<div class="tv-explorer-loading">Loading seasons &amp; episodes for ${escapeHtml(title)}…</div>`;
+  explorer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  let info;
+  try {
+    info = await api(`/api/streaming/tv_details?id=${encodeURIComponent(tmdbId)}`);
+  } catch (e) {
+    info = { error: e.message };
+  }
+  if (info.error || !info.seasons?.length) {
+    explorer.innerHTML = `
+      <div class="tv-explorer-head">
+        <div>
+          <h4>${escapeHtml(title)} ${year ? `(${year})` : ""}</h4>
+          <p class="muted">${escapeHtml(info.error || "No season metadata found.")}</p>
+        </div>
+        <button type="button" class="btn small" id="p2pExpClose">✕ Close</button>
+      </div>`;
+    explorer.querySelector("#p2pExpClose").onclick = () => explorer.classList.add("hidden");
+    return;
+  }
+
+  const seasons = info.seasons;
+  const activeSeason = preSeason && seasons.some((s) => s.season_number === preSeason)
+    ? preSeason
+    : seasons[0].season_number;
+
+  explorer.innerHTML = `
+    <div class="tv-explorer-head">
+      <div>
+        <h4>${escapeHtml(info.name || title)} ${year ? `(${year})` : ""} — Select Episode for P2P</h4>
+      </div>
+      <button type="button" class="btn small" id="p2pExpClose">✕ Close</button>
+    </div>
+    <div class="tv-season-pills" id="p2pSeasonPills"></div>
+    <div class="tv-episodes-list" id="p2pEpisodesList"></div>`;
+
+  explorer.querySelector("#p2pExpClose").onclick = () => explorer.classList.add("hidden");
+
+  async function renderSeason(sNum) {
+    explorer.querySelectorAll("#p2pSeasonPills .tv-season-pill").forEach((p) => {
+      p.classList.toggle("is-active", Number(p.dataset.season) === sNum);
+    });
+    const epList = explorer.querySelector("#p2pEpisodesList");
+    epList.innerHTML = `<div class="muted">Loading Season ${sNum} episodes…</div>`;
+    try {
+      const sData = await api(`/api/streaming/tv_details?id=${encodeURIComponent(tmdbId)}&season=${sNum}`);
+      const eps = sData.episodes || [];
+      if (!eps.length) {
+        epList.innerHTML = `<div class="muted">No episodes found for Season ${sNum}.</div>`;
+        return;
+      }
+      epList.innerHTML = "";
+      eps.forEach((ep) => {
+        const row = document.createElement("div");
+        const isTarget = preSeason === sNum && preEpisode === ep.episode_number;
+        row.className = `tv-episode-row${isTarget ? " is-highlighted" : ""}`;
+        const code = formatSE(sNum, ep.episode_number);
+        row.innerHTML = `
+          <div class="tv-ep-meta">
+            <span class="tv-ep-code">${code}</span>
+            <span class="tv-ep-name">${escapeHtml(ep.name)}</span>
+            ${ep.air_date ? `<span class="tv-ep-date">${escapeHtml(ep.air_date)}</span>` : ""}
+          </div>
+          <button type="button" class="btn small primary">🧲 Find P2P</button>`;
+        row.querySelector("button").onclick = () => {
+          openP2pStreams({ ...it, imdb_id: info.imdb_id, _type: "tv" }, info.name || title, year, sNum, ep.episode_number);
+        };
+        epList.appendChild(row);
+      });
+    } catch (e) {
+      epList.innerHTML = `<div class="muted">Failed to load episodes: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  const pills = explorer.querySelector("#p2pSeasonPills");
+  seasons.forEach((s) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn small tv-season-pill";
+    btn.dataset.season = s.season_number;
+    btn.textContent = `Season ${s.season_number}${s.episode_count ? ` (${s.episode_count})` : ""}`;
+    btn.onclick = () => renderSeason(s.season_number);
+    pills.appendChild(btn);
+  });
+
+  renderSeason(activeSeason);
+}
+
+async function doP2pSearch() {
+  const q = ($("p2pQuery").value || "").trim();
+  if (!q) return;
+  const progress = $("p2pProgress");
+  const results = $("p2pResults");
+  const resultsWrap = $("p2pResultsWrap");
+  const panel = $("p2pStreamsPanel");
+  const explorer = $("p2pTvExplorer");
+  const reqType = $("p2pSearchType")?.value || "all";
+  const sVal = ($("p2pSeasonInput")?.value || "").trim();
+  const eVal = ($("p2pEpisodeInput")?.value || "").trim();
+
+  progress.classList.add("active");
+  results.innerHTML = "";
+  resultsWrap?.classList.add("hidden");
+  panel?.classList.add("hidden");
+  explorer?.classList.add("hidden");
+
+  let data;
+  try {
+    const params = new URLSearchParams({ q, type: reqType });
+    if (sVal) params.set("season", sVal);
+    if (eVal) params.set("episode", eVal);
+    data = await api(`/api/streaming/search?${params.toString()}`);
+  } finally {
+    progress.classList.remove("active");
+  }
+
+  const parsed = data.parsed || {};
+  const season = parsed.season ?? (sVal ? parseInt(sVal, 10) : null);
+  const episode = parsed.episode ?? (eVal ? parseInt(eVal, 10) : null);
+  if (parsed.season != null && $("p2pSeasonInput")) $("p2pSeasonInput").value = parsed.season;
+  if (parsed.episode != null && $("p2pEpisodeInput")) $("p2pEpisodeInput").value = parsed.episode;
+
+  const movies = (data.tmdb?.movies || []).map((m) => ({ ...m, _type: "movie" }));
+  const tv = (data.tmdb?.tv || []).map((t) => ({ ...t, _type: "tv" }));
+  const all = [...movies, ...tv];
+
+  resultsWrap?.classList.remove("hidden");
+  if (!all.length) {
+    results.innerHTML = `<div class="empty">No results found for "${escapeHtml(q)}".</div>`;
+    return;
+  }
+
+  all.forEach((it) => {
+    const card = document.createElement("div");
+    card.className = "stream-card";
+    const title = it.title || it.name;
+    const year = (it.release_date || it.first_air_date || "").slice(0, 4);
+    const poster = it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : "";
+    const seBadge = it._type === "tv" && season != null ? formatSE(season, episode ?? 1) : "";
+    card.innerHTML = `
+      ${poster ? `<img src="${poster}" alt="" />` : `<div class="stream-no-poster">No Poster</div>`}
+      <div class="t">${escapeHtml(title)}</div>
+      <div class="y">${year} ${it._type === "tv" ? "· TV" : "· Movie"}</div>
+      <div class="stream-card-actions">
+        ${seBadge ? `<button type="button" class="btn small primary quick-p2p-btn">🧲 ${seBadge}</button>` : ""}
+        ${it._type === "tv" ? `<button type="button" class="btn small browse-tv-btn">Episodes</button>` : `<button type="button" class="btn small primary fetch-p2p-btn">🧲 Find P2P</button>`}
+      </div>`;
+    card.style.cursor = "pointer";
+    const openAction = () => {
+      if (it._type === "tv") {
+        openP2pTvExplorer(it, title, year, season, episode);
+      } else {
+        openP2pStreams(it, title, year);
+      }
+    };
+    card.querySelector("img, .stream-no-poster")?.addEventListener("click", (ev) => { ev.stopPropagation(); openAction(); });
+    card.querySelector(".t")?.addEventListener("click", (ev) => { ev.stopPropagation(); openAction(); });
+    card.querySelector(".browse-tv-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openP2pTvExplorer(it, title, year, season, episode);
+    });
+    card.querySelector(".fetch-p2p-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openP2pStreams(it, title, year);
+    });
+    card.querySelector(".quick-p2p-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openP2pStreams(it, title, year, season, episode ?? 1);
+    });
+    results.appendChild(card);
+  });
+}
+
+async function loadP2pLatest(force = false) {
+  p2pLoadedOnce = true;
+  const progress = $("p2pLatestProgress");
+  const container = $("p2pLatestResults");
+  if (!container) return;
+  if ($("p2pPageLabel")) $("p2pPageLabel").textContent = `Page ${p2pPage}`;
+  if ($("p2pPrevPage")) $("p2pPrevPage").disabled = p2pPage <= 1;
+
+  progress?.classList.add("active");
+  container.innerHTML = "";
+  let data;
+  try {
+    data = await api(`/api/streaming/vidsrc/latest?kind=${encodeURIComponent(p2pKind)}&page=${p2pPage}&refresh=${force ? 1 : 0}`);
+  } catch (e) {
+    data = { items: [], error: e.message };
+  } finally {
+    progress?.classList.remove("active");
+  }
+
+  if (data.error) {
+    container.innerHTML = `<div class="empty">Could not load latest releases: ${escapeHtml(data.error)}</div>`;
+    return;
+  }
+  const items = data.items || [];
+  if (!items.length) {
+    container.innerHTML = `<div class="empty">No items returned on page ${p2pPage}.</div>`;
+    return;
+  }
+
+  items.forEach((it) => {
+    const card = document.createElement("div");
+    card.className = "stream-card";
+    const isEp = p2pKind === "episodes";
+    const isTv = p2pKind === "tvshows" || isEp;
+    const rawTitle = it.clean_title || it.show_title || it.title || "Untitled";
+    const year = (it.release_date || "").slice(0, 4);
+    const poster = it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : "";
+    const seCode = isEp && it.season ? formatSE(it.season, it.episode) : "";
+    const seBadge = seCode ? `<span class="stream-badge accent">${escapeHtml(seCode)}</span>` : "";
+    const addedStr = it.time_added ? it.time_added.slice(0, 10) : "";
+
+    card.innerHTML = `
+      ${poster ? `<img src="${poster}" alt="" />` : `<div class="stream-no-poster">${isTv ? "TV" : "Movie"}</div>`}
+      <div class="stream-badges">${seBadge}</div>
+      <div class="t">${escapeHtml(rawTitle)}</div>
+      <div class="y">${year || addedStr}${addedStr && year ? " · " + addedStr : ""}</div>
+      <div class="stream-card-actions">
+        ${isTv ? `<button type="button" class="btn small browse-tv-btn">Episodes</button>` : `<button type="button" class="btn small primary fetch-p2p-btn">🧲 P2P</button>`}
+      </div>`;
+
+    const payload = { id: it.tmdb_id || it.imdb_id, tmdb_id: it.tmdb_id, imdb_id: it.imdb_id, _type: isTv ? "tv" : "movie" };
+    const clickAction = () => {
+      if (isEp) {
+        openP2pStreams(payload, rawTitle, year, Number(it.season), Number(it.episode));
+      } else if (isTv) {
+        openP2pTvExplorer(payload, rawTitle, year);
+      } else {
+        openP2pStreams(payload, rawTitle, year);
+      }
+    };
+    card.querySelector("img, .stream-no-poster")?.addEventListener("click", (ev) => { ev.stopPropagation(); clickAction(); });
+    card.querySelector(".t")?.addEventListener("click", (ev) => { ev.stopPropagation(); clickAction(); });
+    card.querySelector(".browse-tv-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openP2pTvExplorer(payload, rawTitle, year, it.season ? Number(it.season) : null, it.episode ? Number(it.episode) : null);
+    });
+    card.querySelector(".fetch-p2p-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openP2pStreams(payload, rawTitle, year);
+    });
+    container.appendChild(card);
+  });
+}
+
+$("p2pSearchBtn")?.addEventListener("click", doP2pSearch);
+$("p2pQuery")?.addEventListener("keydown", (e) => { if (e.key === "Enter") doP2pSearch(); });
+document.querySelectorAll(".p2p-kind-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    p2pKind = btn.dataset.p2pKind;
+    p2pPage = 1;
+    document.querySelectorAll(".p2p-kind-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+    loadP2pLatest();
+  });
+});
+$("p2pPrevPage")?.addEventListener("click", () => { if (p2pPage > 1) { p2pPage--; loadP2pLatest(); } });
+$("p2pNextPage")?.addEventListener("click", () => { p2pPage++; loadP2pLatest(); });
+$("p2pRefreshBtn")?.addEventListener("click", () => loadP2pLatest(true));
 $("streamSearchBtn").onclick = doStreamSearch;
 $("streamQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") doStreamSearch(); });
 $("refreshStreamSites").onclick = () => loadStreamingSites(true);

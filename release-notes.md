@@ -6,10 +6,11 @@ Releases are cut from `release-vNN` branches and merged into `main` through a pu
 
 ## Release v67 — 2026-12-03
 
-- **Streaming sub-tabs (Boeing 737-200 System Annunciators)**: split `#streamingView` into 3 dedicated sub-tabs (**Search & Latest**, **TMDB Lists**, and **FMHY & Recommended Sites**) with all UI labels in English.
+- **Streaming sub-tabs (Boeing 737-200 System Annunciators)**: split `#streamingView` into 4 dedicated sub-tabs (**Search & Latest**, **P2P & Direct**, **TMDB Lists**, and **FMHY & Recommended Sites**) with all UI labels in English.
 - **Smart `S02E01` Search & On-Demand TV Explorer**: `/api/streaming/search` now parses `S02E01`, `S02`, `season N episode M`, and `tt...` IMDb IDs, supports `All`/`Movies`/`TV Shows` filtering and `S`/`E` inputs, and adds an on-demand **Episodes** explorer (`/api/streaming/tv_details`) to browse seasons and play shows, seasons, or individual episodes with optional `.vtt` subtitle URLs.
+- **P2P & Direct Sub-Tab (Stremio Addons)**: added `/api/streaming/p2p/streams` querying **Torrentio** and **MediaFusion** for magnet links and direct stream URLs across movies, `S02E01` searches, on-demand TV episodes, and Latest Releases.
 - **VidSrc Latest Releases**: added `/api/streaming/vidsrc/latest` (`https://vidsrc.me/{movies|tvshows|episodes}/latest/page-{page}.json`) with 10-minute caching, pagination, TMDB poster enrichment, and quality/`SxxExx` badges.
-- **Multi-provider embeds & Ad/Tracker Protection**: added `yapgrid.com` alongside `vidsrc.to` and `vidsrc.sh` in `#streamProvider`, enforced `noopener,noreferrer` + `referrerpolicy="no-referrer"`, and added a **Safe Sandbox** iframe player mode (`sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"` without `allow-popups` or `allow-top-navigation`) to block popup/popunder ads and redirects.
+- **Multi-provider embeds, Configurable URLs & Ad/Tracker Protection**: added `yapgrid.com`, `vidlink.pro`, `embedwave.cc`, `autoembed.co`, and `2embed.cc` alongside `vidsrc.to` and `vidsrc.sh` in `#streamProvider`, made all 9 provider/addon base URLs editable in Settings (`CFG.stream_providers`), enforced `noopener,noreferrer` + `referrerpolicy="no-referrer"`, and added a **Safe Sandbox** iframe player mode (`sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"` without `allow-popups` or `allow-top-navigation`) to block popup/popunder ads and redirects.
 - **Header versioning**: updated brand version in `static/index.html` from `ML v66` to `ML v67`.
 
 ## Release v66 — 2026-12-02

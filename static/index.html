@@ -163,6 +163,7 @@
   <section id="streamingView" class="hidden">
     <div class="annunciator-grid stream-subtabs" role="tablist" aria-label="Streaming sections">
       <button type="button" class="annunciator amber is-on stream-subtab is-active" data-stream-tab="discover" role="tab" aria-selected="true">Search &amp; Latest</button>
+      <button type="button" class="annunciator red stream-subtab" data-stream-tab="p2p" role="tab" aria-selected="false">P2P &amp; Direct</button>
       <button type="button" class="annunciator blue stream-subtab" data-stream-tab="tmdb" role="tab" aria-selected="false">TMDB Lists</button>
       <button type="button" class="annunciator green stream-subtab" data-stream-tab="sites" role="tab" aria-selected="false">FMHY &amp; Recommended Sites</button>
     </div>
@@ -183,6 +184,10 @@
               <option value="vidsrc.to">vidsrc.to</option>
               <option value="vidsrc.sh">vidsrc.sh</option>
               <option value="yapgrid.com">yapgrid.com</option>
+              <option value="vidlink.pro">vidlink.pro</option>
+              <option value="embedwave.cc">embedwave.cc</option>
+              <option value="autoembed.co">autoembed.co</option>
+              <option value="2embed.cc">2embed.cc</option>
             </select>
             <label class="stream-safe-toggle" title="Block popups, popunders, and top-level redirects using a sandboxed iframe">
               <input id="streamSafeMode" type="checkbox" />
@@ -225,6 +230,61 @@
 
           <h3>My Wishlist</h3>
           <div id="wishlistResults" class="stream-results"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="streamTabP2p" class="stream-tab-panel hidden">
+      <div class="streaming-layout">
+        <div class="stream-col">
+          <div class="streaming-search">
+            <input id="p2pQuery" type="search" placeholder="Search P2P / Direct: movie, TV show, or e.g. Breaking Bad S02E01..." />
+            <select id="p2pSearchType" title="Media type">
+              <option value="all">All</option>
+              <option value="movies">Movies</option>
+              <option value="tv">TV Shows</option>
+            </select>
+            <input id="p2pSeasonInput" type="number" min="1" placeholder="S" title="Season (optional)" class="stream-num-input" />
+            <input id="p2pEpisodeInput" type="number" min="1" placeholder="E" title="Episode (optional)" class="stream-num-input" />
+            <select id="p2pAddonSelect" title="P2P Addon source">
+              <option value="all">Torrentio + MediaFusion</option>
+              <option value="torrentio">Torrentio</option>
+              <option value="mediafusion">MediaFusion</option>
+            </select>
+            <button id="p2pSearchBtn" class="btn primary">Search P2P</button>
+          </div>
+          <div id="p2pProgress" class="stream-progress">
+            <div class="spinner"></div>
+            <span>Searching titles &amp; P2P streams…</span>
+          </div>
+          <div id="p2pStreamsPanel" class="tv-explorer hidden"></div>
+          <div id="p2pTvExplorer" class="tv-explorer hidden"></div>
+          <div id="p2pResultsWrap" class="hidden">
+            <h3>Search Results (Select to Fetch P2P / Direct Streams)</h3>
+            <div id="p2pResults" class="stream-results"></div>
+          </div>
+
+          <div class="vidsrc-latest-section">
+            <div class="vidsrc-latest-header">
+              <div class="vidsrc-latest-tabs">
+                <h3>Latest Releases (P2P Lookup)</h3>
+                <button class="btn small p2p-kind-btn is-active" data-p2p-kind="movies">Latest Movies</button>
+                <button class="btn small p2p-kind-btn" data-p2p-kind="tvshows">Latest TV Shows</button>
+                <button class="btn small p2p-kind-btn" data-p2p-kind="episodes">Latest Episodes</button>
+              </div>
+              <div class="vidsrc-latest-controls">
+                <button id="p2pPrevPage" class="btn small">◀ Prev</button>
+                <span id="p2pPageLabel" class="list-count">Page 1</span>
+                <button id="p2pNextPage" class="btn small">Next ▶</button>
+                <button id="p2pRefreshBtn" class="btn small">Refresh</button>
+              </div>
+            </div>
+            <div id="p2pLatestProgress" class="stream-progress">
+              <div class="spinner"></div>
+              <span>Loading latest releases…</span>
+            </div>
+            <div id="p2pLatestResults" class="stream-results"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -405,6 +465,20 @@
             <label>Screensaver (min)
               <input id="sScreensaver" type="number" min="1" max="60" value="5" />
             </label>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h3>Streaming Providers (Base URLs)</h3>
+          <div class="settings-row-2">
+            <label>VidSrc.to <input id="spVidsrcTo" type="url" placeholder="https://vidsrc.to" /></label>
+            <label>VidSrc.sh <input id="spVidsrcSh" type="url" placeholder="https://vidsrc.sh" /></label>
+            <label>YapGrid <input id="spYapgrid" type="url" placeholder="https://yapgrid.com" /></label>
+            <label>VidLink <input id="spVidlink" type="url" placeholder="https://vidlink.pro" /></label>
+            <label>EmbedWave <input id="spEmbedwave" type="url" placeholder="https://embedwave.cc" /></label>
+            <label>AutoEmbed <input id="spAutoembed" type="url" placeholder="https://autoembed.co" /></label>
+            <label>2Embed <input id="spTwoembed" type="url" placeholder="https://www.2embed.cc" /></label>
+            <label>Torrentio (P2P) <input id="spTorrentio" type="url" placeholder="https://torrentio.strem.fun" /></label>
+            <label>MediaFusion (P2P) <input id="spMediafusion" type="url" placeholder="https://mediafusion.elfhosted.com" /></label>
           </div>
         </div>
       </div>
