@@ -64,11 +64,12 @@ html, body { margin:0; padding:0; background: var(--bg); color: var(--text); fon
 .media-counter[data-active="series"] .counter-series { color:#ffae00; text-shadow:0 0 6px rgba(255,174,0,.75); }
 .media-counter[data-active="movies"] .counter-series,
 .media-counter[data-active="series"] .counter-movies { color:var(--muted); text-shadow:none; }
-.utility-switch { transition:color .2s, border-color .2s, box-shadow .2s, background .2s; }
-.utility-switch:not(.is-pressed) { color:#67e08a; border-color:#347d4a; box-shadow:0 0 8px rgba(63,206,106,.3), inset 0 0 7px rgba(63,206,106,.1); }
-.utility-switch:not(.is-pressed) img { filter:sepia(1) saturate(4) hue-rotate(75deg) brightness(1.2); }
-.utility-switch.is-pressed { color:#ff6262; border-color:#a53434; background:#351719; box-shadow:0 0 11px rgba(255,60,60,.55), inset 0 0 8px rgba(255,60,60,.18); }
-.utility-switch.is-pressed img { filter:sepia(1) saturate(6) hue-rotate(315deg) brightness(1.25); }
+.utility-switch { transition:color .2s, border-color .2s, background .2s; }
+.utility-switch:not(.is-pressed) { color:var(--text); border-color:var(--border); box-shadow:none; }
+.utility-switch:not(.is-pressed) img { filter:none; opacity:.88; transition:filter .2s, opacity .2s; }
+.utility-switch:not(.is-pressed):hover img { opacity:1; }
+.utility-switch.is-pressed { color:#ff6262; border-color:#a53434; background:#351719; box-shadow:none; }
+.utility-switch.is-pressed img { filter:sepia(1) saturate(6) hue-rotate(315deg) brightness(1.25); opacity:1; }
 .weather-widget { display:flex; align-items:center; min-width:120px; color:var(--text); }
 .weather-copy { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:calc(var(--fs-base) * 13 / 15); line-height:1.2; }
 .weather-line { display:flex; align-items:center; gap:6px; justify-content:center; white-space:nowrap; }
@@ -77,17 +78,14 @@ html, body { margin:0; padding:0; background: var(--bg); color: var(--text); fon
 .weather-icon { font-size:1.15em; filter:drop-shadow(0 0 5px rgba(255,193,77,.38)); }
 .weather-copy small { color:var(--muted); font-size:0.8em; letter-spacing:.14em; text-transform:uppercase; }
 .utility-control { position:relative; display:flex; align-items:center; gap:2px; min-width:56px; width:56px; height:56px; padding:5px; border-radius:9px; flex-direction:column; justify-content:center; overflow:visible; }
-.utility-control::before { content:""; position:absolute; inset:-4px; border:2px solid #347d4a; border-radius:12px; box-shadow:0 0 8px rgba(63,206,106,.48); pointer-events:none; transition:border-color .2s, box-shadow .2s; }
-.utility-control.is-pressed::before { border-color:#a53434; box-shadow:0 0 12px rgba(255,60,60,.72); }
-.utility-control.utility-power, .utility-control.utility-power::before { border-radius:50%; }
-.utility-control.utility-power::before { border-radius:50%; }
+.utility-control.utility-power { border-radius:50%; }
 .utility-face { width:36px; height:31px; display:grid; place-items:center; border-radius:5px; background:linear-gradient(145deg,#4d4d4d,#151515); border:1px solid #080808; box-shadow:inset 0 2px 3px rgba(255,255,255,.18),0 3px 4px rgba(0,0,0,.7); transform:perspective(60px) rotateX(7deg); }
 .utility-power .utility-face { width:34px; height:34px; border-radius:50%; transform:none; }
 .utility-face img { width:21px; height:21px; }
 .utility-io { font-size:8px; line-height:1; letter-spacing:1px; color:#8a8a8a; }
 .utility-io b { color:inherit; font-weight:700; }
-.utility-switch:not(.is-pressed) .utility-io b { color:#67e08a; text-shadow:0 0 5px rgba(63,206,106,.7); }
-.utility-switch.is-pressed .utility-io span { color:#ff6262; text-shadow:0 0 5px rgba(255,60,60,.7); }
+.utility-switch:not(.is-pressed) .utility-io b { color:var(--text); text-shadow:none; }
+.utility-switch.is-pressed .utility-io span { color:#ff6262; text-shadow:none; }
 .top-controls input, .top-controls select { padding:6px 10px; border-radius:6px; border:1px solid var(--border); background:var(--panel2); color:var(--text); }
 .btn { background:var(--panel2); color:var(--text); border:1px solid var(--border); padding:7px 12px; border-radius:8px; cursor:pointer; font-size:calc(var(--fs-base) * 14 / 15); }
 .btn:hover { background:#2a3040; }
