@@ -1505,6 +1505,7 @@ async function doStreamSearch() {
       <div class="y">${year} ${it._type === "tv" ? "· TV" : "· Movie"}</div>
       <div class="stream-card-actions">
         ${seBadge ? `<button class="btn small primary quick-se-btn">▶ ${seBadge}</button>` : ""}
+        ${it._type === "tv" ? `<button class="btn small browse-tv-btn">Episodes</button>` : ""}
         <button class="btn small fav-btn">♥ Favorite</button>
       </div>`;
     card.style.cursor = "pointer";
@@ -1517,6 +1518,10 @@ async function doStreamSearch() {
     };
     card.querySelector("img, .stream-no-poster")?.addEventListener("click", (ev) => { ev.stopPropagation(); openItem(); });
     card.querySelector(".t")?.addEventListener("click", (ev) => { ev.stopPropagation(); openItem(); });
+    card.querySelector(".browse-tv-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openTvExplorer(it, title, year, season, episode);
+    });
     card.querySelector(".quick-se-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       openStreamPlayer(it, title, year, season, episode);
@@ -1538,6 +1543,11 @@ async function doStreamSearch() {
     });
     results.appendChild(card);
   });
+
+  if (season == null && episode == null && tv.length > 0 && (reqType === "tv" || movies.length === 0 || (tv[0].popularity || 0) >= (movies[0]?.popularity || 0))) {
+    const topTv = tv[0];
+    openTvExplorer(topTv, topTv.name || topTv.title, (topTv.first_air_date || "").slice(0, 4), null, null);
+  }
 }
 
 async function openTvExplorer(it, title, year, preSeason = null, preEpisode = null) {
