@@ -11,7 +11,7 @@
 <header class="topbar">
   <div class="top-identity has-banner">
     <img class="identity-banner" src="/static/img/Pulp-Media-Library.jpg" alt="" />
-    <div class="brand">ML v66</div>
+    <div class="brand">ML v67</div>
     <span id="mediaCounter" class="media-counter" data-active="movies"><span class="counter-item counter-movies">Movies: 0</span><span class="counter-separator"> · </span><span class="counter-item counter-series">Series: 0</span></span>
   </div>
   <nav class="source-console" aria-label="Media source selector" role="radiogroup">
@@ -182,7 +182,12 @@
             <select id="streamProvider" title="Embed provider">
               <option value="vidsrc.to">vidsrc.to</option>
               <option value="vidsrc.sh">vidsrc.sh</option>
+              <option value="yapgrid.com">yapgrid.com</option>
             </select>
+            <label class="stream-safe-toggle" title="Block popups, popunders, and top-level redirects using a sandboxed iframe">
+              <input id="streamSafeMode" type="checkbox" />
+              <span>Safe Sandbox</span>
+            </label>
             <button id="streamSearchBtn" class="btn primary">Search</button>
           </div>
           <div id="streamProgress" class="stream-progress">

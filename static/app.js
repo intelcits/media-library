@@ -1433,6 +1433,15 @@ function buildVidsrcEmbedUrl({ tmdbId, imdbId, type, season = null, episode = nu
     } else {
       url = `https://vidsrc.sh/embed/movie?${param}`;
     }
+  } else if (provider === "yapgrid.com") {
+    const yId = tmdbId || id;
+    if (type === "tv") {
+      url = `https://yapgrid.com/embed/tv/${encodeURIComponent(yId)}`;
+      if (season != null) url += `/${season}`;
+      if (season != null && episode != null) url += `/${episode}`;
+    } else {
+      url = `https://yapgrid.com/embed/movie/${encodeURIComponent(yId)}`;
+    }
   } else {
     if (type === "tv") {
       url = `https://vidsrc.to/embed/tv/${encodeURIComponent(id)}`;
@@ -1442,7 +1451,7 @@ function buildVidsrcEmbedUrl({ tmdbId, imdbId, type, season = null, episode = nu
       url = `https://vidsrc.to/embed/movie/${encodeURIComponent(id)}`;
     }
   }
-  if (subUrl) {
+  if (subUrl && /^https?:\/\//i.test(subUrl)) {
     url += (url.includes("?") ? "&" : "?") + `sub.info=${encodeURIComponent(subUrl)}`;
   }
   return url;
@@ -1671,14 +1680,30 @@ function openStreamPlayer(it, title, year, season = null, episode = null, subUrl
   const type = it._type === "tv" ? "tv" : "movie";
   const embedUrl = buildVidsrcEmbedUrl({ tmdbId, imdbId, type, season, episode, subUrl });
   const labelSuffix = type === "tv" && season != null ? ` · ${formatSE(season, episode)}` : "";
-  // open directly in a new tab (avoids the in-frame bot check)
-  window.open(embedUrl, "_blank");
+  const safeMode = Boolean($("streamSafeMode")?.checked);
+
+  if (!safeMode) {
+    window.open(embedUrl, "_blank", "noopener,noreferrer");
+  }
+
   player.innerHTML = `
     <div class="player-bar-row">
       <strong style="color:#fff">${escapeHtml(title)}${year ? " (" + year + ")" : ""}${escapeHtml(labelSuffix)}</strong>
-      <span style="color:var(--muted);margin-left:12px;">Opened player in a new tab.</span>
-      <a href="${embedUrl}" target="_blank" rel="noopener" style="color:var(--accent2);margin-left:auto;">Re-open player</a>
-    </div>`;
+      <span style="color:var(--muted);margin-left:12px;">${safeMode ? "Sandboxed player (popups &amp; redirects blocked)." : "Opened in a new tab (noopener, noreferrer)."}</span>
+      <button type="button" class="btn small" id="streamToggleSandbox" style="margin-left:auto;">${safeMode ? "Open in New Tab" : "Play in Safe Sandbox"}</button>
+      <a href="${escapeHtml(embedUrl)}" target="_blank" rel="noopener noreferrer nofollow" style="color:var(--accent2);">Re-open</a>
+      <button type="button" class="btn small" id="streamClosePlayer">✕</button>
+    </div>
+    ${safeMode ? `<iframe src="${escapeHtml(embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allow="fullscreen; encrypted-media" allowfullscreen></iframe>` : ""}`;
+
+  player.querySelector("#streamClosePlayer").onclick = () => {
+    player.classList.add("hidden");
+    player.innerHTML = "";
+  };
+  player.querySelector("#streamToggleSandbox").onclick = () => {
+    if ($("streamSafeMode")) $("streamSafeMode").checked = !safeMode;
+    openStreamPlayer(it, title, year, season, episode, subUrl);
+  };
   player.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 

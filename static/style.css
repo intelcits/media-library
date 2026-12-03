@@ -408,6 +408,8 @@ body[data-theme="modern"] .detail-info {
 .streaming-search { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
 .streaming-search #streamQuery { flex:1; min-width:220px; }
 .stream-num-input { width:64px; }
+.stream-safe-toggle { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); cursor:pointer; user-select:none; padding:4px 8px; border:1px solid var(--border); border-radius:6px; background:var(--panel); }
+.stream-safe-toggle input { margin:0; cursor:pointer; }
 .stream-no-poster { width:100%; aspect-ratio:2/3; border-radius:6px; background:var(--panel2); border:1px dashed var(--border); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; font-weight:600; }
 .stream-badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
 .stream-badge { font-size:11px; padding:2px 6px; border-radius:4px; background:var(--panel2); border:1px solid var(--border); color:var(--muted); font-weight:600; }

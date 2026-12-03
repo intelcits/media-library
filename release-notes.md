@@ -4,6 +4,14 @@ This file tracks every release of the **Media Library** project (formerly known 
 
 Releases are cut from `release-vNN` branches and merged into `main` through a pull request.
 
+## Release v67 — 2026-12-03
+
+- **Streaming sub-tabs (Boeing 737-200 System Annunciators)**: split `#streamingView` into 3 dedicated sub-tabs (**Search & Latest**, **TMDB Lists**, and **FMHY & Recommended Sites**) with all UI labels in English.
+- **Smart `S02E01` Search & On-Demand TV Explorer**: `/api/streaming/search` now parses `S02E01`, `S02`, `season N episode M`, and `tt...` IMDb IDs, supports `All`/`Movies`/`TV Shows` filtering and `S`/`E` inputs, and adds an on-demand **Episodes** explorer (`/api/streaming/tv_details`) to browse seasons and play shows, seasons, or individual episodes with optional `.vtt` subtitle URLs.
+- **VidSrc Latest Releases**: added `/api/streaming/vidsrc/latest` (`https://vidsrc.me/{movies|tvshows|episodes}/latest/page-{page}.json`) with 10-minute caching, pagination, TMDB poster enrichment, and quality/`SxxExx` badges.
+- **Multi-provider embeds & Ad/Tracker Protection**: added `yapgrid.com` alongside `vidsrc.to` and `vidsrc.sh` in `#streamProvider`, enforced `noopener,noreferrer` + `referrerpolicy="no-referrer"`, and added a **Safe Sandbox** iframe player mode (`sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"` without `allow-popups` or `allow-top-navigation`) to block popup/popunder ads and redirects.
+- **Header versioning**: updated brand version in `static/index.html` from `ML v66` to `ML v67`.
+
 ## Release v66 — 2026-12-02
 
 - **Themes cleanup & integration**: kept only the 6 core themes (`videoclub`, `cinema`, `terminal`, `spotlight`, `pulpfiction`, `default`), removed the 12 unused theme CSS files and 4 unused SVG assets, updated `#sTheme` in `static/index.html`, and integrated `renderThemedCollection` (`Cinema`, `Terminal`, `Spotlight` layouts) in `static/app.js` without modifying `theme-videoclub.css`.
