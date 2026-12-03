@@ -1402,6 +1402,7 @@ function switchStreamSubtab(tab) {
   document.querySelectorAll(".stream-subtab").forEach((btn) => {
     const active = btn.dataset.streamTab === tab;
     btn.classList.toggle("is-active", active);
+    btn.classList.toggle("is-on", active);
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
   Object.entries(map).forEach(([key, id]) => {
@@ -1543,11 +1544,6 @@ async function doStreamSearch() {
     });
     results.appendChild(card);
   });
-
-  if (season == null && episode == null && tv.length > 0 && (reqType === "tv" || movies.length === 0 || (tv[0].popularity || 0) >= (movies[0]?.popularity || 0))) {
-    const topTv = tv[0];
-    openTvExplorer(topTv, topTv.name || topTv.title, (topTv.first_air_date || "").slice(0, 4), null, null);
-  }
 }
 
 async function openTvExplorer(it, title, year, preSeason = null, preEpisode = null) {
