@@ -350,3 +350,36 @@ body[data-theme="modern"] .detail-info {
 .sd-backdrop { width:100%; height:160px; background-size:cover; background-position:center; border-radius:8px; margin:8px 0; } .sd-overview { font-size:13px; line-height:1.4; margin:8px 0; color:var(--muted); } .sd-line { font-size:13px; margin:4px 0; } .sd-trailer iframe { width:100%; height:200px; border:0; border-radius:8px; }
 
 .split-detail, #streamDetail { background-size:cover; background-position:center; } .sd-overlay { background:rgba(10,14,24,.70); padding:12px; border-radius:8px; }
+
+/* Streaming sub-tabs, VidSrc latest, and TV Episode Explorer */
+.stream-subtabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:10px; }
+.stream-subtab { opacity:.75; }
+.stream-subtab.is-active { opacity:1; background:var(--accent); color:#fff; border-color:var(--accent); }
+.streaming-search { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+.streaming-search #streamQuery { flex:1; min-width:220px; }
+.stream-num-input { width:64px; }
+.stream-no-poster { width:100%; aspect-ratio:2/3; border-radius:6px; background:var(--panel2); border:1px dashed var(--border); display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; font-weight:600; }
+.stream-badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.stream-badge { font-size:11px; padding:2px 6px; border-radius:4px; background:var(--panel2); border:1px solid var(--border); color:var(--muted); font-weight:600; }
+.stream-badge.accent { background:var(--accent); color:#fff; border-color:var(--accent); }
+.stream-card-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.vidsrc-latest-section { margin:18px 0 24px; }
+.vidsrc-latest-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+.vidsrc-latest-tabs, .vidsrc-latest-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.vidsrc-latest-tabs h3 { margin:0 6px 0 0; }
+.vidsrc-kind-btn.is-active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.tv-explorer { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; margin:14px 0 20px; }
+.tv-explorer-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.tv-explorer-head h4 { margin:0 0 6px; font-size:17px; }
+.tv-explorer-overview { margin:0; color:var(--muted); font-size:13px; line-height:1.4; max-width:900px; }
+.tv-explorer-toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0; }
+.tv-sub-input { flex:1; min-width:220px; }
+.tv-season-pills { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.tv-season-pill.is-active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.tv-episodes-list { max-height:360px; overflow:auto; display:flex; flex-direction:column; gap:6px; }
+.tv-episode-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border-radius:6px; background:var(--panel2); border:1px solid var(--border); }
+.tv-episode-row.is-highlighted { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.tv-ep-meta { display:flex; align-items:center; gap:10px; min-width:0; flex:1; flex-wrap:wrap; }
+.tv-ep-code { font-weight:700; color:var(--accent2); font-size:12px; white-space:nowrap; }
+.tv-ep-name { font-size:13px; font-weight:600; }
+.tv-ep-date { font-size:12px; color:var(--muted); }

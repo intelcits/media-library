@@ -20,6 +20,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 try:
@@ -1963,6 +1964,191 @@ def fetch_streaming_sites(force=False):
         conn.close()
 
 
+_VIDSRC_CACHE = {}
+_TMDB_STREAM_CACHE = {}
+_VIDSRC_TTL = 600
+
+
+def parse_stream_query(raw_q):
+    """Extract clean title query, optional season, episode, and direct IMDb ID."""
+    text = (raw_q or "").strip()
+    season = None
+    episode = None
+    imdb_id = None
+
+    m_imdb = re.search(r"\b(tt\d{5,})\b", text, re.IGNORECASE)
+    if m_imdb:
+        imdb_id = m_imdb.group(1).lower()
+
+    m_se = re.search(r"\bS(\d{1,2})\s*E(\d{1,3})\b", text, re.IGNORECASE)
+    if m_se:
+        season = int(m_se.group(1))
+        episode = int(m_se.group(2))
+        text = (text[:m_se.start()] + " " + text[m_se.end():]).strip()
+    else:
+        m_ep_words = re.search(r"\bseason\s+(\d{1,2})\s+episode\s+(\d{1,3})\b", text, re.IGNORECASE)
+        if m_ep_words:
+            season = int(m_ep_words.group(1))
+            episode = int(m_ep_words.group(2))
+            text = (text[:m_ep_words.start()] + " " + text[m_ep_words.end():]).strip()
+        else:
+            m_s = re.search(r"\b(?:S|season\s+)(\d{1,2})\b", text, re.IGNORECASE)
+            if m_s:
+                season = int(m_s.group(1))
+                text = (text[:m_s.start()] + " " + text[m_s.end():]).strip()
+
+    text = re.sub(r"\s+", " ", text).strip(" -·:")
+    return text, season, episode, imdb_id
+
+
+def _tmdb_enrich_item(item, kind, key):
+    """Fetch poster_path, overview, and year from TMDB for a VidSrc item."""
+    tmdb_id = str(item.get("tmdb_id") or "").strip()
+    if not key or not HAS_REQUESTS or not tmdb_id.isdigit():
+        return item
+    media_type = "movie" if kind == "movies" else "tv"
+    cache_key = (media_type, tmdb_id)
+    cached = _TMDB_STREAM_CACHE.get(cache_key)
+    if cached and (time.time() - cached["ts"]) < 3600:
+        data = cached["data"]
+    else:
+        data = {}
+        try:
+            r = requests.get(
+                f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}",
+                params={"api_key": key},
+                timeout=5,
+            )
+            if r.status_code == 200:
+                j = r.json()
+                data = {
+                    "poster_path": j.get("poster_path"),
+                    "backdrop_path": j.get("backdrop_path"),
+                    "overview": j.get("overview") or "",
+                    "release_date": j.get("release_date") or j.get("first_air_date") or "",
+                    "vote_average": j.get("vote_average"),
+                    "clean_title": j.get("title") or j.get("name") or "",
+                }
+                _TMDB_STREAM_CACHE[cache_key] = {"ts": time.time(), "data": data}
+        except Exception:
+            data = {}
+    if data:
+        item = dict(item)
+        item.update({k: v for k, v in data.items() if v})
+    return item
+
+
+def fetch_vidsrc_latest(kind="movies", page=1, force=False):
+    """Fetch latest movies, tvshows, or episodes from VidSrc JSON API."""
+    if kind not in ("movies", "tvshows", "episodes"):
+        kind = "movies"
+    page = max(1, int(page or 1))
+    cache_key = (kind, page)
+    cached = _VIDSRC_CACHE.get(cache_key)
+    if cached and not force and (time.time() - cached["ts"]) < _VIDSRC_TTL:
+        return cached["payload"]
+
+    if not HAS_REQUESTS:
+        return {"kind": kind, "page": page, "items": [], "error": "requests library not available"}
+
+    url = f"https://vidsrc.me/{kind}/latest/page-{page}.json"
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+        if r.status_code != 200:
+            return {"kind": kind, "page": page, "items": [], "error": f"VidSrc returned HTTP {r.status_code}"}
+        raw_items = r.json().get("result") or []
+    except Exception as exc:
+        return {"kind": kind, "page": page, "items": [], "error": str(exc)}
+
+    key = (CFG.get("tmdb_api_key") or "").strip()
+    if key and raw_items:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            items = list(pool.map(lambda it: _tmdb_enrich_item(it, kind, key), raw_items[:24]))
+    else:
+        items = raw_items[:24]
+
+    payload = {"kind": kind, "page": page, "items": items, "error": None}
+    _VIDSRC_CACHE[cache_key] = {"ts": time.time(), "payload": payload}
+    return payload
+
+
+def fetch_tmdb_tv_details(tmdb_id, season=None):
+    """Fetch TMDB TV show details (seasons) or specific season episodes."""
+    key = (CFG.get("tmdb_api_key") or "").strip()
+    if not key or not HAS_REQUESTS:
+        return {"error": "TMDB API key not configured"}
+    tid = str(tmdb_id or "").strip()
+    if not tid.isdigit():
+        return {"error": "Invalid TMDB TV ID"}
+
+    if season is None:
+        cache_key = ("tv_full", tid)
+        cached = _TMDB_STREAM_CACHE.get(cache_key)
+        if cached and (time.time() - cached["ts"]) < 3600:
+            return cached["data"]
+        r = requests.get(
+            f"https://api.themoviedb.org/3/tv/{tid}",
+            params={"api_key": key, "append_to_response": "external_ids"},
+            timeout=12,
+        )
+        if r.status_code != 200:
+            return {"error": f"TMDB returned HTTP {r.status_code}"}
+        j = r.json()
+        data = {
+            "id": j.get("id"),
+            "name": j.get("name") or "",
+            "overview": j.get("overview") or "",
+            "poster_path": j.get("poster_path"),
+            "first_air_date": j.get("first_air_date") or "",
+            "number_of_seasons": j.get("number_of_seasons") or 0,
+            "imdb_id": (j.get("external_ids") or {}).get("imdb_id"),
+            "seasons": [
+                {
+                    "season_number": s.get("season_number"),
+                    "name": s.get("name"),
+                    "episode_count": s.get("episode_count"),
+                    "air_date": s.get("air_date"),
+                }
+                for s in (j.get("seasons") or [])
+                if (s.get("season_number") or 0) > 0
+            ],
+        }
+        _TMDB_STREAM_CACHE[cache_key] = {"ts": time.time(), "data": data}
+        return data
+
+    s_num = int(season)
+    cache_key = ("tv_season", tid, s_num)
+    cached = _TMDB_STREAM_CACHE.get(cache_key)
+    if cached and (time.time() - cached["ts"]) < 3600:
+        return cached["data"]
+    r = requests.get(
+        f"https://api.themoviedb.org/3/tv/{tid}/season/{s_num}",
+        params={"api_key": key},
+        timeout=12,
+    )
+    if r.status_code != 200:
+        return {"error": f"TMDB returned HTTP {r.status_code}"}
+    j = r.json()
+    data = {
+        "id": tid,
+        "season_number": s_num,
+        "name": j.get("name") or f"Season {s_num}",
+        "episodes": [
+            {
+                "episode_number": ep.get("episode_number"),
+                "name": ep.get("name") or f"Episode {ep.get('episode_number')}",
+                "overview": ep.get("overview") or "",
+                "air_date": ep.get("air_date") or "",
+                "runtime": ep.get("runtime"),
+                "still_path": ep.get("still_path"),
+            }
+            for ep in (j.get("episodes") or [])
+        ],
+    }
+    _TMDB_STREAM_CACHE[cache_key] = {"ts": time.time(), "data": data}
+    return data
+
+
 def get_streaming_sites():
     fetch_streaming_sites()
     conn = db_conn()
@@ -2822,24 +3008,67 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 self._json({"movies": tmdb_list("8701799")})
             return
+        if path == "/api/streaming/vidsrc/latest":
+            kind = (qs.get("kind", ["movies"])[0] or "movies").strip().lower()
+            try:
+                page = int(qs.get("page", ["1"])[0] or 1)
+            except Exception:
+                page = 1
+            force = (qs.get("refresh", ["0"])[0] or "0") == "1"
+            self._json(fetch_vidsrc_latest(kind=kind, page=page, force=force))
+            return
+        if path == "/api/streaming/tv_details":
+            tid = (qs.get("id", [""])[0] or "").strip()
+            season_raw = qs.get("season", [None])[0]
+            season_val = int(season_raw) if (season_raw is not None and str(season_raw).isdigit()) else None
+            self._json(fetch_tmdb_tv_details(tid, season=season_val))
+            return
         if path == "/api/streaming/search":
             q = urllib.parse.unquote(qs.get("q", [""])[0] or "")
+            req_type = (qs.get("type", ["all"])[0] or "all").strip().lower()
+            s_param = qs.get("season", [""])[0]
+            e_param = qs.get("episode", [""])[0]
+            clean_q, parsed_s, parsed_e, imdb_id = parse_stream_query(q)
+            season = int(s_param) if str(s_param).isdigit() else parsed_s
+            episode = int(e_param) if str(e_param).isdigit() else parsed_e
+            if season is not None and req_type == "all":
+                req_type = "tv"
             # TMDB search for movie and tv
             results = {"movies": [], "tv": []}
             key = (CFG.get("tmdb_api_key") or "").strip()
-            if key and HAS_REQUESTS and q:
+            if key and HAS_REQUESTS and (clean_q or imdb_id):
                 try:
-                    r = requests.get("https://api.themoviedb.org/3/search/movie", params={"api_key": key, "query": q}, timeout=12)
-                    results["movies"] = r.json().get("results", [])[:10]
-                    r2 = requests.get("https://api.themoviedb.org/3/search/tv", params={"api_key": key, "query": q}, timeout=12)
-                    results["tv"] = r2.json().get("results", [])[:10]
+                    if imdb_id:
+                        rf = requests.get(
+                            f"https://api.themoviedb.org/3/find/{imdb_id}",
+                            params={"api_key": key, "external_source": "imdb_id"},
+                            timeout=12,
+                        )
+                        fj = rf.json() if rf.status_code == 200 else {}
+                        if req_type in ("all", "movies"):
+                            results["movies"] = fj.get("movie_results", [])[:10]
+                        if req_type in ("all", "tv"):
+                            results["tv"] = fj.get("tv_results", [])[:10]
+                    if clean_q and not (results["movies"] or results["tv"]):
+                        if req_type in ("all", "movies"):
+                            r = requests.get("https://api.themoviedb.org/3/search/movie", params={"api_key": key, "query": clean_q}, timeout=12)
+                            results["movies"] = r.json().get("results", [])[:10]
+                        if req_type in ("all", "tv"):
+                            r2 = requests.get("https://api.themoviedb.org/3/search/tv", params={"api_key": key, "query": clean_q}, timeout=12)
+                            results["tv"] = r2.json().get("results", [])[:10]
                 except Exception:
                     pass
             sites = get_streaming_sites() + get_custom_streaming_sites()
             # build a multi-site search URL via duckduckgo (keep short to avoid query length limits)
             site_filter = " OR ".join(f"site:{urllib.parse.urlparse(s['url']).netloc}" for s in sites[:6])
             ddg = "https://duckduckgo.com/?q=" + urllib.parse.quote(f"{q} ({site_filter})")
-            self._json({"query": q, "tmdb": results, "sites": sites, "duckduckgo": ddg})
+            self._json({
+                "query": q,
+                "parsed": {"query": clean_q, "season": season, "episode": episode, "type": req_type, "imdb_id": imdb_id},
+                "tmdb": results,
+                "sites": sites,
+                "duckduckgo": ddg,
+            })
             return
         if path == "/api/filter_options":
             category = (qs.get("category", [""])[0] or "").strip().lower()

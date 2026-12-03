@@ -67,6 +67,7 @@ function switchTab(tab) {
     showView("streaming");
     loadWishlist();
     loadTmdbList();
+    if (!vidsrcLoadedOnce) loadVidsrcLatest();
   } else {
     currentCategory = catFromTab(tab);
     showView("library");
@@ -1319,7 +1320,7 @@ async function loadWishlist() {
 function renderSiteList(container, sites, removable) {
   container.innerHTML = "";
   if (!sites.length) {
-    container.innerHTML = `<div class="empty">${removable ? "Todavía no agregaste sitios." : "No se pudo cargar la lista de FMHY."}</div>`;
+    container.innerHTML = `<div class="empty">${removable ? "No custom sites added yet." : "Could not load the FMHY list."}</div>`;
     return;
   }
   let currentCategory = null;
@@ -1365,7 +1366,7 @@ function renderSiteList(container, sites, removable) {
     if (removable) {
       const remove = document.createElement("button");
       remove.className = "btn small site-remove";
-      remove.textContent = "Quitar";
+      remove.textContent = "Remove";
       remove.onclick = async () => {
         await api("/api/streaming/custom-sites", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ action:"remove", url:site.url }) });
         loadStreamingSites();
@@ -1392,67 +1393,388 @@ async function loadStreamingSites(refresh = false) {
   }
 }
 
+let vidsrcKind = "movies";
+let vidsrcPage = 1;
+let vidsrcLoadedOnce = false;
+
+function switchStreamSubtab(tab) {
+  const map = { discover: "streamTabDiscover", tmdb: "streamTabTmdb", sites: "streamTabSites" };
+  document.querySelectorAll(".stream-subtab").forEach((btn) => {
+    const active = btn.dataset.streamTab === tab;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  Object.entries(map).forEach(([key, id]) => {
+    const el = $(id);
+    if (el) el.classList.toggle("hidden", key !== tab);
+  });
+}
+
+document.querySelectorAll(".stream-subtab").forEach((btn) => {
+  btn.addEventListener("click", () => switchStreamSubtab(btn.dataset.streamTab));
+});
+
+function formatSE(season, episode) {
+  const s = String(season).padStart(2, "0");
+  return episode != null ? `S${s}E${String(episode).padStart(2, "0")}` : `S${s}`;
+}
+
+function buildVidsrcEmbedUrl({ tmdbId, imdbId, type, season = null, episode = null, subUrl = "" }) {
+  const provider = $("streamProvider")?.value || "vidsrc.to";
+  const id = tmdbId || imdbId;
+  let url = "";
+  if (provider === "vidsrc.sh") {
+    const param = tmdbId ? `tmdb=${encodeURIComponent(tmdbId)}` : `imdb=${encodeURIComponent(imdbId)}`;
+    if (type === "tv") {
+      url = `https://vidsrc.sh/embed/tv?${param}`;
+      if (season != null) url += `&season=${season}`;
+      if (season != null && episode != null) url += `&episode=${episode}`;
+    } else {
+      url = `https://vidsrc.sh/embed/movie?${param}`;
+    }
+  } else {
+    if (type === "tv") {
+      url = `https://vidsrc.to/embed/tv/${encodeURIComponent(id)}`;
+      if (season != null) url += `/${season}`;
+      if (season != null && episode != null) url += `/${episode}`;
+    } else {
+      url = `https://vidsrc.to/embed/movie/${encodeURIComponent(id)}`;
+    }
+  }
+  if (subUrl) {
+    url += (url.includes("?") ? "&" : "?") + `sub.info=${encodeURIComponent(subUrl)}`;
+  }
+  return url;
+}
+
 async function doStreamSearch() {
   const q = ($("streamQuery").value || "").trim();
   if (!q) return;
   const progress = $("streamProgress");
   const results = $("streamResults");
+  const resultsWrap = $("streamResultsWrap");
   const player = $("streamPlayer");
+  const explorer = $("tvExplorer");
+  const reqType = $("streamSearchType")?.value || "all";
+  const sVal = ($("streamSeasonInput")?.value || "").trim();
+  const eVal = ($("streamEpisodeInput")?.value || "").trim();
+
   progress.classList.add("active");
   results.innerHTML = "";
+  resultsWrap?.classList.add("hidden");
   player.classList.add("hidden");
   player.innerHTML = "";
+  explorer?.classList.add("hidden");
+
   let data;
   try {
-    data = await api(`/api/streaming/search?q=${encodeURIComponent(q)}`);
+    const params = new URLSearchParams({ q, type: reqType });
+    if (sVal) params.set("season", sVal);
+    if (eVal) params.set("episode", eVal);
+    data = await api(`/api/streaming/search?${params.toString()}`);
   } finally {
     progress.classList.remove("active");
   }
-  const movies = (data.tmdb.movies || []);
-  const tv = (data.tmdb.tv || []);
-  const all = [...movies.map((m) => ({...m, _type:"movie"})), ...tv.map((t) => ({...t, _type:"tv"}))];
+
+  const parsed = data.parsed || {};
+  const season = parsed.season ?? (sVal ? parseInt(sVal, 10) : null);
+  const episode = parsed.episode ?? (eVal ? parseInt(eVal, 10) : null);
+  if (parsed.season != null && $("streamSeasonInput")) $("streamSeasonInput").value = parsed.season;
+  if (parsed.episode != null && $("streamEpisodeInput")) $("streamEpisodeInput").value = parsed.episode;
+
+  const movies = (data.tmdb?.movies || []).map((m) => ({ ...m, _type: "movie" }));
+  const tv = (data.tmdb?.tv || []).map((t) => ({ ...t, _type: "tv" }));
+  const all = [...movies, ...tv];
+
+  resultsWrap?.classList.remove("hidden");
+  if (!all.length) {
+    results.innerHTML = `<div class="empty">No results found for "${escapeHtml(q)}".</div>`;
+    return;
+  }
+
   all.forEach((it) => {
     const card = document.createElement("div");
     card.className = "stream-card";
     const title = it.title || it.name;
-    const year = (it.release_date || it.first_air_date || "").slice(0,4);
+    const year = (it.release_date || it.first_air_date || "").slice(0, 4);
     const poster = it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : "";
+    const seBadge = it._type === "tv" && season != null ? formatSE(season, episode) : "";
     card.innerHTML = `
-      ${poster ? `<img src="${poster}" alt="" />` : ""}
+      ${poster ? `<img src="${poster}" alt="" />` : `<div class="stream-no-poster">No Poster</div>`}
       <div class="t">${escapeHtml(title)}</div>
-      <div class="y">${year} ${it._type === "tv" ? "· TV" : ""}</div>
-      <button class="btn small fav-btn">♥ Favorite</button>`;
+      <div class="y">${year} ${it._type === "tv" ? "· TV" : "· Movie"}</div>
+      <div class="stream-card-actions">
+        ${seBadge ? `<button class="btn small primary quick-se-btn">▶ ${seBadge}</button>` : ""}
+        <button class="btn small fav-btn">♥ Favorite</button>
+      </div>`;
     card.style.cursor = "pointer";
-    card.querySelector("img")?.addEventListener("click", (ev) => { ev.stopPropagation(); openStreamPlayer(it, title, year); });
-    card.querySelector(".t")?.addEventListener("click", (ev) => { ev.stopPropagation(); openStreamPlayer(it, title, year); });
+    const openItem = () => {
+      if (it._type === "tv") {
+        openTvExplorer(it, title, year, season, episode);
+      } else {
+        openStreamPlayer(it, title, year);
+      }
+    };
+    card.querySelector("img, .stream-no-poster")?.addEventListener("click", (ev) => { ev.stopPropagation(); openItem(); });
+    card.querySelector(".t")?.addEventListener("click", (ev) => { ev.stopPropagation(); openItem(); });
+    card.querySelector(".quick-se-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openStreamPlayer(it, title, year, season, episode);
+    });
     card.querySelector(".fav-btn").addEventListener("click", async (ev) => {
       ev.stopPropagation();
-      await api("/api/streaming/favorite", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ tmdb_id: it.id, title, year, poster: it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : null, media_type: it._type }) });
+      await api("/api/streaming/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tmdb_id: it.id,
+          title,
+          year,
+          poster: it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : null,
+          media_type: it._type,
+        }),
+      });
       loadWishlist();
     });
     results.appendChild(card);
   });
-  loadStreamingSites();
 }
 
-function openStreamPlayer(it, title, year) {
+async function openTvExplorer(it, title, year, preSeason = null, preEpisode = null) {
+  const explorer = $("tvExplorer");
+  if (!explorer) return;
+  const tmdbId = it.tmdb_id || it.id;
+  explorer.classList.remove("hidden");
+  explorer.innerHTML = `<div class="tv-explorer-loading">Loading seasons &amp; episodes for ${escapeHtml(title)}…</div>`;
+  explorer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  let info;
+  try {
+    info = await api(`/api/streaming/tv_details?id=${encodeURIComponent(tmdbId)}`);
+  } catch (e) {
+    info = { error: e.message };
+  }
+  if (info.error || !info.seasons?.length) {
+    explorer.innerHTML = `
+      <div class="tv-explorer-head">
+        <div>
+          <h4>${escapeHtml(title)} ${year ? `(${year})` : ""}</h4>
+          <p class="muted">${escapeHtml(info.error || "No season metadata found. You can still play directly:")}</p>
+        </div>
+        <button class="btn small" id="tvExpClose">✕ Close</button>
+      </div>
+      <div class="tv-explorer-actions">
+        <button class="btn primary small" id="tvExpPlayShow">▶ Play Show</button>
+        ${preSeason != null ? `<button class="btn small" id="tvExpPlayPre">▶ Play ${formatSE(preSeason, preEpisode)}</button>` : ""}
+      </div>`;
+    explorer.querySelector("#tvExpClose").onclick = () => explorer.classList.add("hidden");
+    explorer.querySelector("#tvExpPlayShow").onclick = () => openStreamPlayer(it, title, year);
+    explorer.querySelector("#tvExpPlayPre")?.addEventListener("click", () => openStreamPlayer(it, title, year, preSeason, preEpisode));
+    return;
+  }
+
+  const seasons = info.seasons;
+  let activeSeason = preSeason && seasons.some((s) => s.season_number === preSeason)
+    ? preSeason
+    : seasons[0].season_number;
+
+  explorer.innerHTML = `
+    <div class="tv-explorer-head">
+      <div>
+        <h4>${escapeHtml(info.name || title)} ${year ? `(${year})` : ""}</h4>
+        ${info.overview ? `<p class="tv-explorer-overview">${escapeHtml(info.overview)}</p>` : ""}
+      </div>
+      <button class="btn small" id="tvExpClose">✕ Close</button>
+    </div>
+    <div class="tv-explorer-toolbar">
+      <button class="btn primary small" id="tvExpPlayShow">▶ Play Full Show</button>
+      <button class="btn small" id="tvExpPlaySeason">▶ Play Season ${activeSeason}</button>
+      <input id="tvSubUrl" type="url" placeholder="Optional .vtt subtitle URL..." class="tv-sub-input" />
+    </div>
+    <div class="tv-season-pills" id="tvSeasonPills"></div>
+    <div class="tv-episodes-list" id="tvEpisodesList"></div>`;
+
+  explorer.querySelector("#tvExpClose").onclick = () => explorer.classList.add("hidden");
+  explorer.querySelector("#tvExpPlayShow").onclick = () => {
+    const subUrl = ($("tvSubUrl")?.value || "").trim();
+    openStreamPlayer({ ...it, imdb_id: info.imdb_id, _type: "tv" }, info.name || title, year, null, null, subUrl);
+  };
+
+  async function renderSeasonEpisodes(sNum) {
+    activeSeason = sNum;
+    const playSeasonBtn = explorer.querySelector("#tvExpPlaySeason");
+    playSeasonBtn.textContent = `▶ Play Season ${sNum}`;
+    playSeasonBtn.onclick = () => {
+      const subUrl = ($("tvSubUrl")?.value || "").trim();
+      openStreamPlayer({ ...it, imdb_id: info.imdb_id, _type: "tv" }, info.name || title, year, sNum, null, subUrl);
+    };
+    explorer.querySelectorAll(".tv-season-pill").forEach((p) => {
+      p.classList.toggle("is-active", Number(p.dataset.season) === sNum);
+    });
+    const epList = explorer.querySelector("#tvEpisodesList");
+    epList.innerHTML = `<div class="muted">Loading Season ${sNum} episodes…</div>`;
+    try {
+      const sData = await api(`/api/streaming/tv_details?id=${encodeURIComponent(tmdbId)}&season=${sNum}`);
+      const eps = sData.episodes || [];
+      if (!eps.length) {
+        epList.innerHTML = `<div class="muted">No episodes found for Season ${sNum}.</div>`;
+        return;
+      }
+      epList.innerHTML = "";
+      eps.forEach((ep) => {
+        const row = document.createElement("div");
+        const isTarget = preSeason === sNum && preEpisode === ep.episode_number;
+        row.className = `tv-episode-row${isTarget ? " is-highlighted" : ""}`;
+        const code = formatSE(sNum, ep.episode_number);
+        row.innerHTML = `
+          <div class="tv-ep-meta">
+            <span class="tv-ep-code">${code}</span>
+            <span class="tv-ep-name">${escapeHtml(ep.name)}</span>
+            ${ep.air_date ? `<span class="tv-ep-date">${escapeHtml(ep.air_date)}</span>` : ""}
+          </div>
+          <button class="btn small primary">▶ Play</button>`;
+        row.querySelector("button").onclick = () => {
+          const subUrl = ($("tvSubUrl")?.value || "").trim();
+          openStreamPlayer({ ...it, imdb_id: info.imdb_id, _type: "tv" }, info.name || title, year, sNum, ep.episode_number, subUrl);
+        };
+        epList.appendChild(row);
+      });
+    } catch (e) {
+      epList.innerHTML = `<div class="muted">Failed to load episodes: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  const pills = explorer.querySelector("#tvSeasonPills");
+  seasons.forEach((s) => {
+    const btn = document.createElement("button");
+    btn.className = "btn small tv-season-pill";
+    btn.dataset.season = s.season_number;
+    btn.textContent = `Season ${s.season_number}${s.episode_count ? ` (${s.episode_count})` : ""}`;
+    btn.onclick = () => renderSeasonEpisodes(s.season_number);
+    pills.appendChild(btn);
+  });
+
+  renderSeasonEpisodes(activeSeason);
+}
+
+function openStreamPlayer(it, title, year, season = null, episode = null, subUrl = "") {
   const player = $("streamPlayer");
   player.classList.remove("hidden");
-  const tmdbId = it.id;
+  const tmdbId = it.tmdb_id || it.id;
+  const imdbId = it.imdb_id || null;
   const type = it._type === "tv" ? "tv" : "movie";
-  const embedUrl = type === "tv"
-    ? `https://vidsrc.to/embed/tv/${tmdbId}/1/1`
-    : `https://vidsrc.to/embed/movie/${tmdbId}`;
+  const embedUrl = buildVidsrcEmbedUrl({ tmdbId, imdbId, type, season, episode, subUrl });
+  const labelSuffix = type === "tv" && season != null ? ` · ${formatSE(season, episode)}` : "";
   // open directly in a new tab (avoids the in-frame bot check)
   window.open(embedUrl, "_blank");
   player.innerHTML = `
     <div class="player-bar-row">
-      <strong style="color:#fff">${escapeHtml(title)} ${year ? "("+year+")" : ""}</strong>
+      <strong style="color:#fff">${escapeHtml(title)}${year ? " (" + year + ")" : ""}${escapeHtml(labelSuffix)}</strong>
       <span style="color:var(--muted);margin-left:12px;">Opened player in a new tab.</span>
       <a href="${embedUrl}" target="_blank" rel="noopener" style="color:var(--accent2);margin-left:auto;">Re-open player</a>
     </div>`;
-  player.scrollIntoView({ behavior: "smooth" });
+  player.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
+
+async function loadVidsrcLatest(force = false) {
+  vidsrcLoadedOnce = true;
+  const progress = $("vidsrcLatestProgress");
+  const container = $("vidsrcLatestResults");
+  if (!container) return;
+  if ($("vidsrcPageLabel")) $("vidsrcPageLabel").textContent = `Page ${vidsrcPage}`;
+  if ($("vidsrcPrevPage")) $("vidsrcPrevPage").disabled = vidsrcPage <= 1;
+
+  progress?.classList.add("active");
+  container.innerHTML = "";
+  let data;
+  try {
+    data = await api(`/api/streaming/vidsrc/latest?kind=${encodeURIComponent(vidsrcKind)}&page=${vidsrcPage}&refresh=${force ? 1 : 0}`);
+  } catch (e) {
+    data = { items: [], error: e.message };
+  } finally {
+    progress?.classList.remove("active");
+  }
+
+  if (data.error) {
+    container.innerHTML = `<div class="empty">Could not load VidSrc latest feed: ${escapeHtml(data.error)}</div>`;
+    return;
+  }
+  const items = data.items || [];
+  if (!items.length) {
+    container.innerHTML = `<div class="empty">No items returned on page ${vidsrcPage}.</div>`;
+    return;
+  }
+
+  items.forEach((it) => {
+    const card = document.createElement("div");
+    card.className = "stream-card";
+    const isEp = vidsrcKind === "episodes";
+    const isTv = vidsrcKind === "tvshows" || isEp;
+    const rawTitle = it.clean_title || it.show_title || it.title || "Untitled";
+    const year = (it.release_date || "").slice(0, 4);
+    const poster = it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : "";
+    const seCode = isEp && it.season ? formatSE(it.season, it.episode) : "";
+    const qualityBadge = it.quality ? `<span class="stream-badge">${escapeHtml(it.quality)}</span>` : "";
+    const seBadge = seCode ? `<span class="stream-badge accent">${escapeHtml(seCode)}</span>` : "";
+    const addedStr = it.time_added ? it.time_added.slice(0, 10) : "";
+
+    card.innerHTML = `
+      ${poster ? `<img src="${poster}" alt="" />` : `<div class="stream-no-poster">${isTv ? "TV" : "Movie"}</div>`}
+      <div class="stream-badges">${seBadge}${qualityBadge}</div>
+      <div class="t">${escapeHtml(rawTitle)}</div>
+      <div class="y">${year || addedStr}${addedStr && year ? " · " + addedStr : ""}</div>
+      <div class="stream-card-actions">
+        ${isTv ? `<button class="btn small browse-tv-btn">Episodes</button>` : ""}
+        ${it.tmdb_id ? `<button class="btn small fav-btn">♥</button>` : ""}
+      </div>`;
+
+    const playAction = () => {
+      const payload = { id: it.tmdb_id || it.imdb_id, tmdb_id: it.tmdb_id, imdb_id: it.imdb_id, _type: isTv ? "tv" : "movie" };
+      if (isEp) {
+        openStreamPlayer(payload, rawTitle, year, Number(it.season), Number(it.episode));
+      } else if (isTv) {
+        openTvExplorer(payload, rawTitle, year);
+      } else {
+        openStreamPlayer(payload, rawTitle, year);
+      }
+    };
+    card.querySelector("img, .stream-no-poster")?.addEventListener("click", (ev) => { ev.stopPropagation(); playAction(); });
+    card.querySelector(".t")?.addEventListener("click", (ev) => { ev.stopPropagation(); playAction(); });
+    card.querySelector(".browse-tv-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const payload = { id: it.tmdb_id || it.imdb_id, tmdb_id: it.tmdb_id, imdb_id: it.imdb_id, _type: "tv" };
+      openTvExplorer(payload, rawTitle, year, it.season ? Number(it.season) : null, it.episode ? Number(it.episode) : null);
+    });
+    card.querySelector(".fav-btn")?.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      await api("/api/streaming/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tmdb_id: Number(it.tmdb_id),
+          title: rawTitle,
+          year,
+          poster: poster || null,
+          media_type: isTv ? "tv" : "movie",
+        }),
+      });
+      loadWishlist();
+    });
+    container.appendChild(card);
+  });
+}
+
+document.querySelectorAll(".vidsrc-kind-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    vidsrcKind = btn.dataset.vidsrcKind;
+    vidsrcPage = 1;
+    document.querySelectorAll(".vidsrc-kind-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+    loadVidsrcLatest();
+  });
+});
+$("vidsrcPrevPage")?.addEventListener("click", () => { if (vidsrcPage > 1) { vidsrcPage--; loadVidsrcLatest(); } });
+$("vidsrcNextPage")?.addEventListener("click", () => { vidsrcPage++; loadVidsrcLatest(); });
+$("vidsrcRefreshBtn")?.addEventListener("click", () => loadVidsrcLatest(true));
 $("streamSearchBtn").onclick = doStreamSearch;
 $("streamQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") doStreamSearch(); });
 $("refreshStreamSites").onclick = () => loadStreamingSites(true);
@@ -1705,7 +2027,11 @@ function renderStreamDetail(m, container) {
     <div><button class="btn small" id="streamDetailSearch">Search streaming</button></div>
     </div>`;
   const btn = container.querySelector("#streamDetailSearch");
-  if (btn) btn.onclick = () => { $("streamQuery").value = m.title || ""; $("streamSearchBtn").click(); };
+  if (btn) btn.onclick = () => {
+    switchStreamSubtab("discover");
+    $("streamQuery").value = m.title || "";
+    $("streamSearchBtn").click();
+  };
 }
 
 async function loadTmdbList() {

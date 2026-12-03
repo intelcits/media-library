@@ -161,78 +161,129 @@
 
   <!-- Streaming view -->
   <section id="streamingView" class="hidden">
-    <div class="streaming-layout">
-      <div class="stream-col">
-        <div class="streaming-search">
-          <input id="streamQuery" type="search" placeholder="Search movie or TV show..." />
-          <button id="streamSearchBtn" class="btn primary">Search</button>
+    <div class="stream-subtabs" role="tablist" aria-label="Streaming sections">
+      <button class="btn stream-subtab is-active" data-stream-tab="discover" role="tab" aria-selected="true">Search &amp; Latest</button>
+      <button class="btn stream-subtab" data-stream-tab="tmdb" role="tab" aria-selected="false">TMDB Lists</button>
+      <button class="btn stream-subtab" data-stream-tab="sites" role="tab" aria-selected="false">FMHY &amp; Recommended Sites</button>
+    </div>
+
+    <div id="streamTabDiscover" class="stream-tab-panel">
+      <div class="streaming-layout">
+        <div class="stream-col">
+          <div class="streaming-search">
+            <input id="streamQuery" type="search" placeholder="Search movie, TV show, or e.g. Breaking Bad S02E01..." />
+            <select id="streamSearchType" title="Media type">
+              <option value="all">All</option>
+              <option value="movies">Movies</option>
+              <option value="tv">TV Shows</option>
+            </select>
+            <input id="streamSeasonInput" type="number" min="1" placeholder="S" title="Season (optional)" class="stream-num-input" />
+            <input id="streamEpisodeInput" type="number" min="1" placeholder="E" title="Episode (optional)" class="stream-num-input" />
+            <select id="streamProvider" title="Embed provider">
+              <option value="vidsrc.to">vidsrc.to</option>
+              <option value="vidsrc.sh">vidsrc.sh</option>
+            </select>
+            <button id="streamSearchBtn" class="btn primary">Search</button>
+          </div>
+          <div id="streamProgress" class="stream-progress">
+            <div class="spinner"></div>
+            <span>Searching streaming sources…</span>
+          </div>
+          <div id="streamPlayer" class="stream-player hidden"></div>
+          <div id="tvExplorer" class="tv-explorer hidden"></div>
+          <div id="streamResultsWrap" class="hidden">
+            <h3>Search Results</h3>
+            <div id="streamResults" class="stream-results"></div>
+          </div>
+
+          <div class="vidsrc-latest-section">
+            <div class="vidsrc-latest-header">
+              <div class="vidsrc-latest-tabs">
+                <h3>Latest Releases</h3>
+                <button class="btn small vidsrc-kind-btn is-active" data-vidsrc-kind="movies">Latest Movies</button>
+                <button class="btn small vidsrc-kind-btn" data-vidsrc-kind="tvshows">Latest TV Shows</button>
+                <button class="btn small vidsrc-kind-btn" data-vidsrc-kind="episodes">Latest Episodes</button>
+              </div>
+              <div class="vidsrc-latest-controls">
+                <button id="vidsrcPrevPage" class="btn small">◀ Prev</button>
+                <span id="vidsrcPageLabel" class="list-count">Page 1</span>
+                <button id="vidsrcNextPage" class="btn small">Next ▶</button>
+                <button id="vidsrcRefreshBtn" class="btn small">Refresh</button>
+              </div>
+            </div>
+            <div id="vidsrcLatestProgress" class="stream-progress">
+              <div class="spinner"></div>
+              <span>Loading latest releases from VidSrc…</span>
+            </div>
+            <div id="vidsrcLatestResults" class="stream-results"></div>
+          </div>
+
+          <h3>My Wishlist</h3>
+          <div id="wishlistResults" class="stream-results"></div>
         </div>
-        <div id="streamProgress" class="stream-progress">
-          <div class="spinner"></div>
-          <span>Searching streaming sites…</span>
-        </div>
-        <div id="streamPlayer" class="stream-player hidden"></div>
-        <h3>Search Results</h3>
-        <div id="streamResults" class="stream-results"></div>
-        <h3>My Wishlist</h3>
-        <div id="wishlistResults" class="stream-results"></div>
       </div>
     </div>
-    <div class="streaming-lists">
-      <div class="list-toolbar">
-        <select id="tmdbListSelect" class="btn">
-          <option value="watchlist">Watchlist</option>
-          <option value="argentina">Argentina movies list</option>
-          <option value="international">International movies list</option>
-          <option value="series">Series & TV Shows</option>
-        </select>
-        <span id="tmdbListCount" class="list-count"></span>
-        <button id="tmdbSyncBtn" class="btn primary small">Update lists</button>
-        <select id="tmdbSort">
-          <option value="title_asc">Title A→Z</option>
-          <option value="title_desc">Title Z→A</option>
-          <option value="year_asc">Year ↑</option>
-          <option value="year_desc">Year ↓</option>
-        </select>
-        <select id="tmdbGenre"><option value="">All genres</option></select>
-        <select id="tmdbCountry"><option value="">All countries</option></select>
-        <select id="tmdbDirector"><option value="">All directors</option></select>
-        <select id="tmdbActor"><option value="">All actors</option></select>
-        <select id="tmdbYear"><option value="">All years</option></select>
-        <input id="tmdbListFilter" type="search" placeholder="Search..." class="btn" />
-        <button id="tmdbListClear" class="btn small">Clear</button>
-        <button id="tmdbListSideToggle" class="btn small">Split: Left/Right</button>
-      </div>
-      <div class="split-view stream-split">
-        <div id="streamList" class="split-list"></div>
-        <div id="streamDetail" class="split-detail"></div>
+
+    <div id="streamTabTmdb" class="stream-tab-panel hidden">
+      <div class="streaming-lists">
+        <div class="list-toolbar">
+          <select id="tmdbListSelect" class="btn">
+            <option value="watchlist">Watchlist</option>
+            <option value="argentina">Argentina movies list</option>
+            <option value="international">International movies list</option>
+            <option value="series">Series &amp; TV Shows</option>
+          </select>
+          <span id="tmdbListCount" class="list-count"></span>
+          <button id="tmdbSyncBtn" class="btn primary small">Update lists</button>
+          <select id="tmdbSort">
+            <option value="title_asc">Title A→Z</option>
+            <option value="title_desc">Title Z→A</option>
+            <option value="year_asc">Year ↑</option>
+            <option value="year_desc">Year ↓</option>
+          </select>
+          <select id="tmdbGenre"><option value="">All genres</option></select>
+          <select id="tmdbCountry"><option value="">All countries</option></select>
+          <select id="tmdbDirector"><option value="">All directors</option></select>
+          <select id="tmdbActor"><option value="">All actors</option></select>
+          <select id="tmdbYear"><option value="">All years</option></select>
+          <input id="tmdbListFilter" type="search" placeholder="Search..." class="btn" />
+          <button id="tmdbListClear" class="btn small">Clear</button>
+          <button id="tmdbListSideToggle" class="btn small">Split: Left/Right</button>
+        </div>
+        <div class="split-view stream-split">
+          <div id="streamList" class="split-list"></div>
+          <div id="streamDetail" class="split-detail"></div>
+        </div>
       </div>
     </div>
-    <div class="stream-sites-columns">
-      <section class="stream-sites">
-        <div class="stream-sites-heading">
-          <div>
-            <h3>FMHY Streaming Sites</h3>
-            <p>Lista actualizada desde la wiki de FMHY.</p>
+
+    <div id="streamTabSites" class="stream-tab-panel hidden">
+      <div class="stream-sites-columns">
+        <section class="stream-sites">
+          <div class="stream-sites-heading">
+            <div>
+              <h3>FMHY Streaming Sites</h3>
+              <p>Updated list from the FMHY wiki.</p>
+            </div>
+            <button id="refreshStreamSites" class="btn small">Refresh</button>
           </div>
-          <button id="refreshStreamSites" class="btn small">Actualizar</button>
-        </div>
-        <div id="streamSites"></div>
-      </section>
-      <section class="stream-sites stream-custom-sites">
-        <div class="stream-sites-heading">
-          <div>
-            <h3>Recommended Sites</h3>
-            <p>Sitios recomendados.</p>
+          <div id="streamSites"></div>
+        </section>
+        <section class="stream-sites stream-custom-sites">
+          <div class="stream-sites-heading">
+            <div>
+              <h3>Recommended Sites</h3>
+              <p>Custom recommended streaming sites.</p>
+            </div>
           </div>
-        </div>
-        <form id="customSiteForm" class="custom-site-form">
-          <input id="customSiteName" type="text" placeholder="Nombre, por ejemplo YIFI" required />
-          <input id="customSiteUrl" type="url" placeholder="https://ejemplo.com" required />
-          <button class="btn primary small" type="submit">Agregar</button>
-        </form>
-        <div id="customStreamSites"></div>
-      </section>
+          <form id="customSiteForm" class="custom-site-form">
+            <input id="customSiteName" type="text" placeholder="Name, e.g. YIFI" required />
+            <input id="customSiteUrl" type="url" placeholder="https://example.com" required />
+            <button class="btn primary small" type="submit">Add</button>
+          </form>
+          <div id="customStreamSites"></div>
+        </section>
+      </div>
     </div>
   </section>
 </main>
