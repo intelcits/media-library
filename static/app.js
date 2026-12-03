@@ -1887,7 +1887,31 @@ $("vidsrcPrevPage")?.addEventListener("click", () => { if (vidsrcPage > 1) { vid
 $("vidsrcNextPage")?.addEventListener("click", () => { vidsrcPage++; loadVidsrcLatest(); });
 $("vidsrcRefreshBtn")?.addEventListener("click", () => loadVidsrcLatest(true));
 
-// ---- P2P & Direct (Stremio Torrentio / MediaFusion) ----
+// ---- P2P & Direct (Stremio Torrentio / MediaFusion / YTS) ----
+function getP2pDownloadedMap() {
+  try {
+    return JSON.parse(localStorage.getItem("ml_p2p_downloaded") || "{}") || {};
+  } catch (e) {
+    return {};
+  }
+}
+function isP2pDownloaded(key) {
+  return Boolean(key && getP2pDownloadedMap()[key]);
+}
+function setP2pDownloaded(key, flag = true) {
+  if (!key) return;
+  try {
+    const map = getP2pDownloadedMap();
+    if (flag) map[key] = Date.now();
+    else delete map[key];
+    localStorage.setItem("ml_p2p_downloaded", JSON.stringify(map));
+  } catch (e) {}
+}
+function p2pTitleKey(type, id, season = null, episode = null) {
+  if (!id) return "";
+  return `t:${type}:${id}${season != null ? `:s${season}e${episode ?? 1}` : ""}`;
+}
+
 async function openP2pStreams(it, title, year, season = null, episode = null) {
   const panel = $("p2pStreamsPanel");
   if (!panel) return;
@@ -1917,13 +1941,17 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
 
   const streams = data.streams || [];
   const errs = data.errors || [];
+  const titleKey = p2pTitleKey(type, tmdbId || data.imdb_id || imdbId, season, episode);
   panel.innerHTML = `
     <div class="tv-explorer-head">
       <div>
         <h4>${escapeHtml(title)}${year ? ` (${year})` : ""}${escapeHtml(suffix)}</h4>
         <p class="muted">${data.imdb_id ? `IMDb: ${escapeHtml(data.imdb_id)} · ` : ""}${streams.length} stream(s) found${errs.length ? ` · Warnings: ${escapeHtml(errs.join("; "))}` : ""}</p>
       </div>
-      <button type="button" class="btn small" id="p2pPanelClose">✕ Close</button>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn small ${isP2pDownloaded(titleKey) ? "is-downloaded" : ""}" id="p2pToggleTitleDl">${isP2pDownloaded(titleKey) ? "✓ Downloaded" : "Mark Downloaded"}</button>
+        <button type="button" class="btn small" id="p2pPanelClose">✕ Close</button>
+      </div>
     </div>
     <div class="tv-episodes-list" id="p2pStreamsList"></div>`;
 
@@ -1931,6 +1959,15 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
     panel.classList.add("hidden");
     panel.innerHTML = "";
   };
+  const titleDlBtn = panel.querySelector("#p2pToggleTitleDl");
+  if (titleDlBtn) {
+    titleDlBtn.onclick = () => {
+      const next = !isP2pDownloaded(titleKey);
+      setP2pDownloaded(titleKey, next);
+      titleDlBtn.classList.toggle("is-downloaded", next);
+      titleDlBtn.textContent = next ? "✓ Downloaded" : "Mark Downloaded";
+    };
+  }
 
   const list = panel.querySelector("#p2pStreamsList");
   if (!streams.length) {
@@ -1940,16 +1977,31 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
 
   streams.forEach((st) => {
     const row = document.createElement("div");
-    row.className = "p2p-stream-row";
+    const ihKey = st.infoHash ? `ih:${st.infoHash}` : "";
+    const dlDone = isP2pDownloaded(ihKey);
+    row.className = `p2p-stream-row${dlDone ? " is-downloaded" : ""}`;
     row.innerHTML = `
       <div class="p2p-stream-info">
-        <div class="p2p-stream-name">${escapeHtml(st.name || st.provider)}</div>
+        <div class="p2p-stream-name">${escapeHtml(st.name || st.provider)} ${dlDone ? `<span class="stream-badge dl">✓ Downloaded</span>` : ""}</div>
         <div class="p2p-stream-title">${escapeHtml(st.title)}</div>
       </div>
       <div class="p2p-stream-actions">
         ${st.direct_url ? `<a class="btn small primary" href="${escapeHtml(st.direct_url)}" target="_blank" rel="noopener noreferrer nofollow">▶ Direct</a>` : ""}
-        ${st.magnet ? `<a class="btn small primary" href="${escapeHtml(st.magnet)}">🧲 Magnet</a><button type="button" class="btn small copy-magnet-btn">Copy</button>` : ""}
+        ${st.magnet ? `<a class="btn small primary magnet-link-btn" href="${escapeHtml(st.magnet)}">🧲 Magnet</a><button type="button" class="btn small copy-magnet-btn">Copy</button>` : ""}
       </div>`;
+    row.querySelector(".magnet-link-btn")?.addEventListener("click", () => {
+      if (ihKey) setP2pDownloaded(ihKey, true);
+      if (titleKey) setP2pDownloaded(titleKey, true);
+      row.classList.add("is-downloaded");
+      if (titleDlBtn) {
+        titleDlBtn.classList.add("is-downloaded");
+        titleDlBtn.textContent = "✓ Downloaded";
+      }
+      const nameEl = row.querySelector(".p2p-stream-name");
+      if (nameEl && !nameEl.querySelector(".stream-badge.dl")) {
+        nameEl.insertAdjacentHTML("beforeend", ` <span class="stream-badge dl">✓ Downloaded</span>`);
+      }
+    });
     row.querySelector(".copy-magnet-btn")?.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(st.magnet);
@@ -2107,13 +2159,17 @@ async function doP2pSearch() {
     const year = (it.release_date || it.first_air_date || "").slice(0, 4);
     const poster = it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : "";
     const seBadge = it._type === "tv" && season != null ? formatSE(season, episode ?? 1) : "";
+    const tKey = p2pTitleKey(it._type, it.id, it._type === "tv" ? season : null, it._type === "tv" ? episode : null);
+    const isDl = isP2pDownloaded(tKey);
     card.innerHTML = `
       ${poster ? `<img src="${poster}" alt="" />` : `<div class="stream-no-poster">No Poster</div>`}
+      <div class="stream-badges">${isDl ? `<span class="stream-badge dl">✓ Downloaded</span>` : ""}</div>
       <div class="t">${escapeHtml(title)}</div>
       <div class="y">${year} ${it._type === "tv" ? "· TV" : "· Movie"}</div>
       <div class="stream-card-actions">
         ${seBadge ? `<button type="button" class="btn small primary quick-p2p-btn">🧲 ${seBadge}</button>` : ""}
         ${it._type === "tv" ? `<button type="button" class="btn small browse-tv-btn">Episodes</button>` : `<button type="button" class="btn small primary fetch-p2p-btn">🧲 Find P2P</button>`}
+        <button type="button" class="btn small fav-btn">♥ Favorite</button>
       </div>`;
     card.style.cursor = "pointer";
     const openAction = () => {
@@ -2136,6 +2192,21 @@ async function doP2pSearch() {
     card.querySelector(".quick-p2p-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       openP2pStreams(it, title, year, season, episode ?? 1);
+    });
+    card.querySelector(".fav-btn")?.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      await api("/api/streaming/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tmdb_id: it.id,
+          title,
+          year,
+          poster: poster || null,
+          media_type: it._type,
+        }),
+      });
+      loadWishlist();
     });
     results.appendChild(card);
   });
@@ -2180,15 +2251,18 @@ async function loadP2pLatest(force = false) {
     const poster = it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : "";
     const seCode = isEp && it.season ? formatSE(it.season, it.episode) : "";
     const seBadge = seCode ? `<span class="stream-badge accent">${escapeHtml(seCode)}</span>` : "";
+    const tKey = p2pTitleKey(isTv ? "tv" : "movie", it.tmdb_id || it.imdb_id, isEp ? Number(it.season) : null, isEp ? Number(it.episode) : null);
+    const dlBadge = isP2pDownloaded(tKey) ? `<span class="stream-badge dl">✓ Downloaded</span>` : "";
     const addedStr = it.time_added ? it.time_added.slice(0, 10) : "";
 
     card.innerHTML = `
       ${poster ? `<img src="${poster}" alt="" />` : `<div class="stream-no-poster">${isTv ? "TV" : "Movie"}</div>`}
-      <div class="stream-badges">${seBadge}</div>
+      <div class="stream-badges">${seBadge}${dlBadge}</div>
       <div class="t">${escapeHtml(rawTitle)}</div>
       <div class="y">${year || addedStr}${addedStr && year ? " · " + addedStr : ""}</div>
       <div class="stream-card-actions">
         ${isTv ? `<button type="button" class="btn small browse-tv-btn">Episodes</button>` : `<button type="button" class="btn small primary fetch-p2p-btn">🧲 P2P</button>`}
+        ${it.tmdb_id ? `<button type="button" class="btn small fav-btn">♥</button>` : ""}
       </div>`;
 
     const payload = { id: it.tmdb_id || it.imdb_id, tmdb_id: it.tmdb_id, imdb_id: it.imdb_id, _type: isTv ? "tv" : "movie" };
@@ -2210,6 +2284,21 @@ async function loadP2pLatest(force = false) {
     card.querySelector(".fetch-p2p-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       openP2pStreams(payload, rawTitle, year);
+    });
+    card.querySelector(".fav-btn")?.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      await api("/api/streaming/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tmdb_id: Number(it.tmdb_id),
+          title: rawTitle,
+          year,
+          poster: poster || null,
+          media_type: isTv ? "tv" : "movie",
+        }),
+      });
+      loadWishlist();
     });
     container.appendChild(card);
   });

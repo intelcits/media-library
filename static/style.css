@@ -417,6 +417,8 @@ body[data-theme="modern"] .detail-info {
 .p2p-stream-info { min-width:0; flex:1; }
 .p2p-stream-name { font-weight:700; color:var(--accent2); font-size:12px; white-space:pre-wrap; }
 .p2p-stream-title { font-size:12px; color:var(--text); white-space:pre-wrap; margin-top:2px; }
+.p2p-stream-row.is-downloaded { border-color:#00e676; }
+.stream-badge.dl, .btn.is-downloaded { background:#08331c; color:#00e676; border-color:#00e676; }
 .p2p-stream-actions { display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap; }
 @media (max-width: 640px) {
   .annunciator-grid.stream-subtabs { grid-template-columns:1fr; }
