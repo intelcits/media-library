@@ -1922,7 +1922,7 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
   const suffix = type === "tv" && season != null ? ` · ${formatSE(season, episode ?? 1)}` : "";
 
   panel.classList.remove("hidden");
-  panel.innerHTML = `<div class="tv-explorer-loading">Querying P2P addons for ${escapeHtml(title)}${escapeHtml(suffix)}…</div>`;
+  panel.innerHTML = `<div class="tv-explorer-loading">Querying P2P sources for ${escapeHtml(title)}${escapeHtml(suffix)}…</div>`;
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
   let data;
@@ -1946,7 +1946,7 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
     <div class="tv-explorer-head">
       <div>
         <h4>${escapeHtml(title)}${year ? ` (${year})` : ""}${escapeHtml(suffix)}</h4>
-        <p class="muted">${data.imdb_id ? `IMDb: ${escapeHtml(data.imdb_id)} · ` : ""}${streams.length} stream(s) found${errs.length ? ` · Warnings: ${escapeHtml(errs.join("; "))}` : ""}</p>
+        <p class="muted">${data.imdb_id ? `IMDb: ${escapeHtml(data.imdb_id)} · ` : ""}${streams.length} torrent(s) found${errs.length ? ` · Warnings: ${escapeHtml(errs.join("; "))}` : ""}</p>
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <button type="button" class="btn small ${isP2pDownloaded(titleKey) ? "is-downloaded" : ""}" id="p2pToggleTitleDl">${isP2pDownloaded(titleKey) ? "✓ Downloaded" : "Mark Downloaded"}</button>
@@ -1971,7 +1971,7 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
 
   const list = panel.querySelector("#p2pStreamsList");
   if (!streams.length) {
-    list.innerHTML = `<div class="muted">No P2P or direct streams returned for this title.</div>`;
+    list.innerHTML = `<div class="muted">No torrents or magnet links found for this title.</div>`;
     return;
   }
 
