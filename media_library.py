@@ -85,6 +85,7 @@ DEFAULT_CONFIG = {
         "twoembed": "https://www.2embed.cc",
         "torrentio": "https://torrentio.strem.fun",
         "mediafusion": "https://mediafusion.elfhosted.com",
+        "yts": "https://ww9.yts-official.to",
     },
 }
 
@@ -2191,23 +2192,128 @@ def resolve_imdb_id(media_type, tmdb_id):
     return None
 
 
-def fetch_p2p_streams(media_type="movie", tmdb_id=None, imdb_id=None, season=None, episode=None, addon="all"):
-    """Query Stremio-compatible P2P addons (Torrentio, MediaFusion) for magnet/direct streams."""
+def _fetch_yts_streams(base_url, title="", year="", imdb_id=None):
+    """Fetch YTS movie magnet streams via JSON v2 API or yts-official HTML fallback."""
+    base = (base_url or "https://ww9.yts-official.to").strip().rstrip("/")
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"}
+    query_term = (imdb_id or title or "").strip()
+    if not query_term:
+        return "YTS", [], None
+
+    # 1) Try standard YTS JSON API v2 first (for yts.mx-compatible mirrors)
+    try:
+        r = requests.get(f"{base}/api/v2/list_movies.json", params={"query_term": query_term}, headers=headers, timeout=10)
+        if r.status_code == 200 and r.headers.get("content-type", "").lower().startswith("application/json"):
+            movies = (r.json().get("data") or {}).get("movies") or []
+            out = []
+            for mv in movies[:3]:
+                mtitle = mv.get("title_long") or mv.get("title") or title
+                for tor in (mv.get("torrents") or []):
+                    ih = (tor.get("hash") or "").strip().lower()
+                    if not ih:
+                        continue
+                    qual = tor.get("quality") or ""
+                    ttype = tor.get("type") or ""
+                    size = tor.get("size") or ""
+                    seeds = tor.get("seeds")
+                    dn = urllib.parse.quote(f"{mtitle} [{qual}] [YTS]")
+                    magnet = (
+                        f"magnet:?xt=urn:btih:{ih}&dn={dn}"
+                        "&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"
+                        "&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce"
+                        "&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce"
+                    )
+                    out.append({
+                        "provider": "YTS",
+                        "name": f"YTS\n{qual} {ttype}".strip(),
+                        "title": f"{mtitle} [{qual}] {ttype} · 💾 {size}" + (f" · 👤 {seeds}" if seeds is not None else ""),
+                        "infoHash": ih,
+                        "magnet": magnet,
+                        "direct_url": tor.get("url") or None,
+                    })
+            return "YTS", out, None
+    except Exception:
+        pass
+
+    # 2) HTML fallback for ww9.yts-official.to / en.yts-official.to
+    try:
+        # ww9.yts-official.to serves landing HTML and links movie pages to en.yts-official.to
+        movie_base = base
+        if "ww9.yts-official.to" in base:
+            movie_base = base.replace("ww9.yts-official.to", "en.yts-official.to")
+
+        slug = re.sub(r"[^a-z0-9]+", "-", (title or "").lower()).strip("-")
+        candidate_urls = []
+        if slug and year:
+            candidate_urls.append(f"{movie_base}/movies/{slug}-{year}")
+        if slug:
+            candidate_urls.append(f"{movie_base}/movies/{slug}")
+
+        html_text = ""
+        for u in candidate_urls:
+            resp = requests.get(u, headers=headers, timeout=12)
+            if resp.status_code == 200 and "magnet:?xt=urn:btih:" in resp.text:
+                html_text = resp.text
+                break
+
+        if not html_text and title:
+            s_url = f"{movie_base}/browse-movies/{urllib.parse.quote(title)}/all/all/0/latest/0/all"
+            sr = requests.get(s_url, headers=headers, timeout=12)
+            if sr.status_code == 200:
+                m_links = re.findall(r'https?://[^"\'\s<]+/movies/[a-zA-Z0-9_-]+|/movies/[a-zA-Z0-9_-]+', sr.text)
+                for ml in m_links:
+                    if ml.endswith("/poster"):
+                        continue
+                    target = ml if ml.startswith("http") else f"{movie_base}{ml}"
+                    mr = requests.get(target, headers=headers, timeout=12)
+                    if mr.status_code == 200 and "magnet:?xt=urn:btih:" in mr.text:
+                        html_text = mr.text
+                        break
+
+        raw_mags = re.findall(r'magnet:\?xt=urn:btih:[^"\'<\s]+', html_text or "")
+        seen = set()
+        out = []
+        for raw_m in raw_mags:
+            mag = raw_m.replace("&amp;", "&")
+            m_hash = re.search(r"btih:([0-9a-fA-F]{32,40})", mag)
+            ih = m_hash.group(1).lower() if m_hash else mag
+            if ih in seen:
+                continue
+            seen.add(ih)
+            m_dn = re.search(r"[?&]dn=([^&]+)", mag)
+            dn_text = urllib.parse.unquote_plus(m_dn.group(1)) if m_dn else (title or "YTS Movie")
+            m_q = re.search(r"\[(720p|1080p|2160p|4K|3D)\]", dn_text, re.I)
+            qual = m_q.group(1) if m_q else "YTS"
+            out.append({
+                "provider": "YTS",
+                "name": f"YTS\n{qual}",
+                "title": dn_text,
+                "infoHash": ih,
+                "magnet": mag,
+                "direct_url": None,
+            })
+        return "YTS", out, None
+    except Exception as exc:
+        return "YTS", [], f"YTS: {exc}"
+
+
+def fetch_p2p_streams(media_type="movie", tmdb_id=None, imdb_id=None, season=None, episode=None, addon="all", title="", year=""):
+    """Query Stremio-compatible P2P addons (Torrentio, MediaFusion) and YTS for magnet/direct streams."""
     if not HAS_REQUESTS:
         return {"imdb_id": imdb_id, "streams": [], "errors": ["requests library not available"]}
 
     mtype = "tv" if media_type in ("tv", "series") else "movie"
     resolved_imdb = (imdb_id or "").strip() or resolve_imdb_id(mtype, tmdb_id)
-    if not resolved_imdb:
+    if not resolved_imdb and addon != "yts":
         return {"imdb_id": None, "streams": [], "errors": ["Could not resolve IMDb ID for this title."]}
 
     providers = CFG.get("stream_providers") or {}
     targets = []
-    if addon in ("all", "torrentio"):
+    if addon in ("all", "torrentio") and resolved_imdb:
         base = (providers.get("torrentio") or "https://torrentio.strem.fun").rstrip("/")
         if base:
             targets.append(("Torrentio", base))
-    if addon in ("all", "mediafusion"):
+    if addon in ("all", "mediafusion") and resolved_imdb:
         base = (providers.get("mediafusion") or "https://mediafusion.elfhosted.com").rstrip("/")
         if base:
             targets.append(("MediaFusion", base))
@@ -2260,8 +2366,14 @@ def fetch_p2p_streams(media_type="movie", tmdb_id=None, imdb_id=None, season=Non
         except Exception as exc:
             return label, [], f"{label}: {exc}"
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        for _lbl, items, err in pool.map(_query_addon, targets):
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [pool.submit(_query_addon, pair) for pair in targets]
+        if mtype == "movie" and addon in ("all", "yts"):
+            yts_base = (providers.get("yts") or "https://ww9.yts-official.to").rstrip("/")
+            if yts_base:
+                futures.append(pool.submit(_fetch_yts_streams, yts_base, title, year, resolved_imdb))
+        for fut in futures:
+            _lbl, items, err = fut.result()
             all_streams.extend(items)
             if err:
                 errors.append(err)
@@ -3150,6 +3262,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             s_raw = qs.get("season", [""])[0]
             e_raw = qs.get("episode", [""])[0]
             addon = (qs.get("addon", ["all"])[0] or "all").strip().lower()
+            title = urllib.parse.unquote(qs.get("title", [""])[0] or "").strip()
+            year = (qs.get("year", [""])[0] or "").strip()
             self._json(fetch_p2p_streams(
                 media_type=mtype,
                 tmdb_id=tid or None,
@@ -3157,6 +3271,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 season=s_raw or None,
                 episode=e_raw or None,
                 addon=addon,
+                title=title,
+                year=year,
             ))
             return
         if path == "/api/streaming/search":

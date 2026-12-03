@@ -152,6 +152,7 @@ const DEFAULT_STREAM_PROVIDERS = {
   twoembed: "https://www.2embed.cc",
   torrentio: "https://torrentio.strem.fun",
   mediafusion: "https://mediafusion.elfhosted.com",
+  yts: "https://ww9.yts-official.to",
 };
 window._streamProviders = { ...DEFAULT_STREAM_PROVIDERS };
 
@@ -183,6 +184,7 @@ async function loadConfig() {
   if ($("spTwoembed")) $("spTwoembed").value = sp.twoembed || "";
   if ($("spTorrentio")) $("spTorrentio").value = sp.torrentio || "";
   if ($("spMediafusion")) $("spMediafusion").value = sp.mediafusion || "";
+  if ($("spYts")) $("spYts").value = sp.yts || "";
   applyUiPrefs();
   refreshLibLists();
   populateLibSelect();
@@ -1092,6 +1094,7 @@ $("sSave").onclick = async () => {
       twoembed: ($("spTwoembed")?.value || DEFAULT_STREAM_PROVIDERS.twoembed).trim().replace(/\/+$/, ""),
       torrentio: ($("spTorrentio")?.value || DEFAULT_STREAM_PROVIDERS.torrentio).trim().replace(/\/+$/, ""),
       mediafusion: ($("spMediafusion")?.value || DEFAULT_STREAM_PROVIDERS.mediafusion).trim().replace(/\/+$/, ""),
+      yts: ($("spYts")?.value || DEFAULT_STREAM_PROVIDERS.yts).trim().replace(/\/+$/, ""),
     },
   };
   window._streamProviders = cfg.stream_providers;
@@ -1903,6 +1906,8 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
     const params = new URLSearchParams({ type, addon });
     if (tmdbId) params.set("tmdb_id", tmdbId);
     if (imdbId) params.set("imdb_id", imdbId);
+    if (title) params.set("title", title);
+    if (year) params.set("year", year);
     if (season != null) params.set("season", season);
     if (episode != null) params.set("episode", episode);
     data = await api(`/api/streaming/p2p/streams?${params.toString()}`);

@@ -247,9 +247,10 @@
             <input id="p2pSeasonInput" type="number" min="1" placeholder="S" title="Season (optional)" class="stream-num-input" />
             <input id="p2pEpisodeInput" type="number" min="1" placeholder="E" title="Episode (optional)" class="stream-num-input" />
             <select id="p2pAddonSelect" title="P2P Addon source">
-              <option value="all">Torrentio + MediaFusion</option>
+              <option value="all">Torrentio + MediaFusion + YTS</option>
               <option value="torrentio">Torrentio</option>
               <option value="mediafusion">MediaFusion</option>
+              <option value="yts">YTS (Movies)</option>
             </select>
             <button id="p2pSearchBtn" class="btn primary">Search P2P</button>
           </div>
@@ -436,9 +437,6 @@
             </label>
           </div>
         </div>
-      </div>
-
-      <div class="settings-col">
         <div class="settings-section">
           <h3>Server &amp; Playback</h3>
           <div class="settings-row-3">
@@ -446,15 +444,6 @@
             <label>Port <input id="sPort" type="number" /></label>
             <label>Skip (s) <input id="sSkip" type="number" /></label>
           </div>
-        </div>
-        <div class="settings-section">
-          <h3>TMDB</h3>
-          <label>TMDB API Key
-            <input id="sTmdbKey" type="text" placeholder="paste your TMDB v3 API key" />
-          </label>
-          <label>TMDB Session ID (optional, for watchlist)
-            <input id="sTmdbSession" type="text" placeholder="paste your TMDB session id" />
-          </label>
         </div>
         <div class="settings-section">
           <h3>Music &amp; Screensaver</h3>
@@ -466,6 +455,18 @@
               <input id="sScreensaver" type="number" min="1" max="60" value="5" />
             </label>
           </div>
+        </div>
+      </div>
+
+      <div class="settings-col">
+        <div class="settings-section">
+          <h3>TMDB</h3>
+          <label>TMDB API Key
+            <input id="sTmdbKey" type="text" placeholder="paste your TMDB v3 API key" />
+          </label>
+          <label>TMDB Session ID (optional, for watchlist)
+            <input id="sTmdbSession" type="text" placeholder="paste your TMDB session id" />
+          </label>
         </div>
         <div class="settings-section">
           <h3>Streaming Providers (Base URLs)</h3>
@@ -479,6 +480,7 @@
             <label>2Embed <input id="spTwoembed" type="url" placeholder="https://www.2embed.cc" /></label>
             <label>Torrentio (P2P) <input id="spTorrentio" type="url" placeholder="https://torrentio.strem.fun" /></label>
             <label>MediaFusion (P2P) <input id="spMediafusion" type="url" placeholder="https://mediafusion.elfhosted.com" /></label>
+            <label>YTS (P2P Movies) <input id="spYts" type="url" placeholder="https://ww9.yts-official.to" /></label>
           </div>
         </div>
       </div>

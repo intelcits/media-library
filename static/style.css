@@ -324,20 +324,23 @@ body[data-theme="modern"] .detail-info {
 @keyframes ss-fade { from { opacity:0; } to { opacity:1; } } @keyframes ss-zoom { from { transform:scale(1.2); opacity:0; } to { transform:scale(1); opacity:1; } } @keyframes ss-slide-left { from { transform:translateX(100%); opacity:0; } to { transform:translateX(0); opacity:1; } } @keyframes ss-slide-right { from { transform:translateX(-100%); opacity:0; } to { transform:translateX(0); opacity:1; } } .screensaver img.ss-fade { animation: ss-fade 1.2s ease; } .screensaver img.ss-zoom { animation: ss-zoom 1.2s ease; } .screensaver img.ss-slide-left { animation: ss-slide-left 1.2s ease; } .screensaver img.ss-slide-right { animation: ss-slide-right 1.2s ease; }
 
 .settings-section { border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin:0; background:var(--panel2); } .settings-section > h3 { margin:0 0 8px; color:var(--text); font-size:calc(var(--fs-base)*14/15); border-bottom:1px solid var(--border); padding-bottom:5px; } .folder-group h4 { margin:4px 0; color:var(--text); font-size:calc(var(--fs-base)*12/15); } .fb-add-row { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
-.settings-modal-card { width:min(1260px, 95vw); padding:14px 16px; max-height:94vh; }
+.settings-modal-card { width:min(1280px, 95vw); padding:14px 16px; max-height:94vh; overflow-y:auto; }
 .settings-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; flex-wrap:wrap; }
 .settings-header h2 { margin:0; }
 .settings-header .modal-actions { margin-top:0; }
-.settings-grid { display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:12px; align-items:stretch; }
+.settings-grid { display:grid; grid-template-columns:1fr 1fr 1.15fr; gap:12px; align-items:stretch; }
 .settings-col { display:flex; flex-direction:column; gap:10px; min-width:0; }
-.settings-folders { flex:1; display:flex; flex-direction:column; }
-.settings-folders .folder-browser { flex:1; display:flex; flex-direction:column; margin-top:6px; padding:8px; }
-.settings-folders .fb-dirs { flex:1; min-height:110px; max-height:175px; }
-.settings-folders .lib-list { max-height:86px; overflow:auto; margin:4px 0; padding:4px 6px; min-height:32px; }
-.settings-modal-card label { margin:6px 0; flex-direction:column; align-items:stretch; gap:3px; }
+.settings-folders { flex:1; display:flex; flex-direction:column; min-width:0; }
+.settings-folders .folder-browser { flex:1; display:flex; flex-direction:column; margin-top:6px; padding:8px; min-width:0; }
+.settings-folders .fb-dirs { flex:1; min-height:110px; max-height:200px; overflow:auto; }
+.settings-folders .lib-list { max-height:105px; overflow-y:auto; overflow-x:hidden; margin:4px 0; padding:4px 6px; min-height:36px; border:1px solid var(--border); border-radius:6px; background:var(--panel); }
+.folder-group { min-width:0; }
+.settings-folders .lib-list .lib-item, .settings-folders .lib-list > div { display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; }
+.settings-folders .lib-list span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; font-size:12px; }
+.settings-modal-card label { margin:6px 0; flex-direction:column; align-items:stretch; gap:3px; min-width:0; }
 .settings-modal-card select { width:100%; padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:var(--panel); color:var(--text); font-size:calc(var(--fs-base) * 13 / 15); }
-.settings-modal-card input { padding:6px 8px; margin-top:0; background:var(--panel); }
-.settings-row-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.settings-modal-card input { padding:6px 8px; margin-top:0; background:var(--panel); min-width:0; width:100%; box-sizing:border-box; }
+.settings-row-2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
 .settings-row-3 { display:grid; grid-template-columns:1.3fr .8fr .8fr; gap:8px; }
 .settings-row-music { display:grid; grid-template-columns:1.6fr .8fr; gap:8px; }
 .settings-checks { display:flex; gap:14px; flex-wrap:wrap; margin-top:4px; }
