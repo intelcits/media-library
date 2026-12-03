@@ -668,6 +668,8 @@ async function openEditModal(target) {
   $("artResults").innerHTML = "";
   $("artPreview").innerHTML = "";
   $("artTmdbInput").value = "";
+  $("artGoogleQuery").value = "";
+  $("artUrlInput").value = "";
   $("editNameRow").classList.toggle("hidden", editTarget === "collection");
   $("artFrameBtn").classList.toggle("hidden", !isMovie);
   setEditStatus("");
