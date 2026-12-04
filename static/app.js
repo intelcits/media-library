@@ -168,6 +168,7 @@ async function loadConfig() {
   $("sTheme").value = selectedTheme;
   $("sKiosk").checked = !!cfg.kiosk_mode;
   $("sFullscreen").checked = cfg.fullscreen !== false;
+  if ($("sDebug")) $("sDebug").checked = cfg.debug_mode !== false;
   $("sFontSize").value = cfg.ui_font_size || 15;
   $("sFontFamily").value = cfg.ui_font_family || "system";
   $("sMusicDir").value = cfg.music_dir || "";
@@ -1116,6 +1117,7 @@ $("sSave").onclick = async () => {
     theme: $("sTheme").value,
     kiosk_mode: $("sKiosk").checked,
     fullscreen: $("sFullscreen").checked,
+    debug_mode: $("sDebug") ? $("sDebug").checked : true,
     ui_font_size: parseInt($("sFontSize").value) || 15,
     ui_font_family: $("sFontFamily").value,
     music_dir: $("sMusicDir").value.trim(),

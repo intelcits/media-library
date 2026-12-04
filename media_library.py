@@ -83,6 +83,7 @@ DEFAULT_CONFIG = {
     "sub_color": "#ffffff",
     "music_dir": "",
     "screensaver_timeout": 5,
+    "debug_mode": True,
     "stream_providers": {
         "vidsrc_to": "https://vidsrc.to",
         "vidsrc_sh": "https://vidsrc.sh",
@@ -149,13 +150,50 @@ def migrate_legacy_layout():
         pass
 
 
-def mp_log(msg):
+def mp_log(msg, level="INFO"):
+    if level == "DEBUG" and not CFG.get("debug_mode", True):
+        return
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(LOG_DIR / "medialibrary.log", "a", encoding="utf-8") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " " + str(msg) + "\n")
+        log_file = LOG_DIR / "medialibrary.log"
+        if log_file.exists() and log_file.stat().st_size > 5 * 1024 * 1024:
+            bak = LOG_DIR / "medialibrary.log.1"
+            try:
+                if bak.exists():
+                    bak.unlink()
+                log_file.rename(bak)
+            except OSError:
+                pass
+        with open(log_file, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [{level}] {msg}\n")
     except Exception:
         pass
+
+
+def debug_log(msg):
+    mp_log(msg, level="DEBUG")
+
+
+def _watch_proc_stderr(proc, label):
+    """Log stderr output and non-zero exit codes from ffplay/ffmpeg subprocesses."""
+    def _runner():
+        lines = []
+        try:
+            if proc.stderr:
+                for raw in proc.stderr:
+                    txt = raw.decode("utf-8", errors="replace").strip()
+                    if txt:
+                        lines.append(txt)
+                        if len(lines) <= 25:
+                            debug_log(f"{label} stderr: {txt}")
+            rc = proc.wait()
+            if rc != 0:
+                mp_log(f"{label} exited with code {rc}" + (f" | last={lines[-1]}" if lines else ""), level="ERROR")
+            else:
+                debug_log(f"{label} exited cleanly (code 0)")
+        except Exception as exc:
+            mp_log(f"{label} watcher error: {exc}", level="ERROR")
+    threading.Thread(target=_runner, daemon=True).start()
 
 
 def load_config():
@@ -1646,9 +1684,12 @@ def _launch_ffplay(path, sub, pos, volume, gen):
         sub_color = ass_color(CFG.get("sub_color") or "#ffffff")
         cmd += ["-vf", f"subtitles='{esc}':force_style='FontSize={sub_size},PrimaryColour={sub_color},OutlineColour=&H00000000,BorderStyle=1,Outline=2'"]
     cmd += [path]
+    debug_log(f"_launch_ffplay gen={gen}: {' '.join(cmd)}")
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+        _watch_proc_stderr(proc, f"Local-ffplay[{gen}]")
     except FileNotFoundError:
+        mp_log(f"_launch_ffplay: ffplay not found ({tool_path('ffplay')})", level="ERROR")
         return None
     PLAYBACK["proc"] = proc
     PLAYBACK["gen"] = gen
@@ -2616,6 +2657,7 @@ class P2PStreamManager:
         if not magnet or not magnet.startswith("magnet:"):
             return {"error": "Invalid magnet URI"}
 
+        debug_log(f"P2P start_stream magnet={magnet[:70]} imdb={imdb_id} type={media_type} s={season} e={episode}")
         with self.lock:
             ses = self._ensure_session()
             for sid, info in self.streams.items():
@@ -2684,6 +2726,7 @@ class P2PStreamManager:
             time.sleep(0.2)
 
         rel_path = files.file_path(best_idx)
+        debug_log(f"P2P start_stream ready sid={sid} file={rel_path} size={file_size} subs={len(subs_list)}")
         entry = {
             "id": sid,
             "magnet": magnet,
@@ -2754,6 +2797,8 @@ class P2PStreamManager:
         if title:
             info["ff_title"] = title
         host = CFG.get("host") or "127.0.0.1"
+        if host in ("0.0.0.0", "::", ""):
+            host = "127.0.0.1"
         port = int(CFG.get("port") or 8765)
         url = f"http://{host}:{port}/api/streaming/p2p/stream?id={sid}"
 
@@ -2776,9 +2821,10 @@ class P2PStreamManager:
                 tool_path("ffplay"),
                 "-window_title", str(info["ff_title"] or info["filename"]),
                 "-autoexit",
-                "-ss", f"{max(0.0, float(start_sec)):.2f}",
                 "-volume", str(int(CFG.get("volume") or 80)),
             ]
+            if float(start_sec or 0) > 0.5:
+                cmd += ["-ss", f"{float(start_sec):.2f}"]
             sub = self._active_sub(info)
             if sub and sub.get("srt_path"):
                 esc = escape_sub_path(sub["srt_path"])
@@ -2786,14 +2832,21 @@ class P2PStreamManager:
                 sub_color = ass_color(CFG.get("sub_color") or "#ffffff")
                 cmd += ["-vf", f"subtitles='{esc}':force_style='FontSize={sub_size},PrimaryColour={sub_color},OutlineColour=&H00000000,BorderStyle=1,Outline=2'"]
             cmd.append(url)
+            debug_log(f"P2P ffplay spawn sid={sid}: {' '.join(cmd)}")
             try:
-                info["ff_proc"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+                info["ff_proc"] = proc
                 info["ff_pos"] = max(0.0, float(start_sec))
                 info["ff_start"] = time.monotonic()
                 info["ff_paused"] = False
+                _watch_proc_stderr(proc, f"P2P-ffplay[{sid}]")
                 threading.Thread(target=_focus_ffplay, daemon=True).start()
             except FileNotFoundError:
+                mp_log(f"P2P ffplay not found: {tool_path('ffplay')}", level="ERROR")
                 return {"error": "ffplay not found. Check ffplay_path in Settings."}
+            except Exception as exc:
+                mp_log(f"P2P ffplay spawn error: {exc}", level="ERROR")
+                return {"error": str(exc)}
             return None
 
         if action == "play":
@@ -3035,6 +3088,7 @@ class P2PStreamManager:
             handler.end_headers()
             return
 
+        debug_log(f"P2P range request sid={sid} range={range_hdr} start={start} end={end}/{total}")
         length = end - start + 1
         ext = Path(info["filename"]).suffix.lower()
         ctype = {
@@ -3108,13 +3162,17 @@ def launch_ffplay_url(url, title="MediaLibrary"):
         "-volume", str(int(CFG.get("volume") or 80)),
         url,
     ]
+    debug_log(f"launch_ffplay_url: {' '.join(cmd)}")
     try:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+        _watch_proc_stderr(proc, "IPTV-ffplay")
         threading.Thread(target=_focus_ffplay, daemon=True).start()
         return {"ok": True}
     except FileNotFoundError:
+        mp_log(f"launch_ffplay_url: ffplay not found ({tool_path('ffplay')})", level="ERROR")
         return {"error": "ffplay not found. Check ffplay_path in Settings."}
     except Exception as exc:
+        mp_log(f"launch_ffplay_url error: {exc}", level="ERROR")
         return {"error": str(exc)}
 
 
@@ -3549,6 +3607,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 start = 0
                 end = size - 1
                 status = 200
+        debug_log(f"P2P range request sid={sid} range={range_hdr} start={start} end={end}/{total}")
         length = end - start + 1
         headers = {
             "Accept-Ranges": "bytes",
@@ -3584,6 +3643,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
+        if path.startswith("/api/"):
+            debug_log(f"HTTP GET {self.path}")
 
         if path == "/" or path == "/index.html":
             self._serve_file(str(HERE / "static" / "index.html"))
@@ -4630,12 +4691,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             mtype = str(data.get("type") or "movie").strip().lower()
             season = data.get("season")
             episode = data.get("episode")
+            debug_log(f"POST /api/streaming/p2p/play_ffplay title={title} imdb={imdb_id}")
             res = P2P_MANAGER.start_stream(magnet, imdb_id=imdb_id, media_type=mtype, season=season, episode=episode)
             if res.get("error"):
+                mp_log(f"P2P play_ffplay start_stream error: {res.get('error')}", level="ERROR")
                 self._json(res)
                 return
             ff = P2P_MANAGER.ffplay_action(res["stream_id"], "play", pos=0.0, title=title)
             if ff.get("error"):
+                mp_log(f"P2P play_ffplay ffplay_action error: {ff.get('error')}", level="ERROR")
                 self._json(ff)
                 return
             self._json(ff)
