@@ -84,7 +84,7 @@ function applyTheme(name) {
   const link = $("themeCss");
   const theme = VALID_THEMES.has(name) ? name : "blockbuster";
   document.body.dataset.theme = theme;
-  if (link) link.href = `/static/theme-${theme}.css?v=11`;
+  if (link) link.href = `/static/theme-${theme}.css?v=12`;
   const grid = $("grid");
   if (grid) grid.classList.remove("shelf-layout", "cinema-layout", "terminal-layout", "spotlight-layout");
   return theme;
