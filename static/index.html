@@ -162,7 +162,7 @@
   <!-- Streaming view -->
   <section id="streamingView" class="hidden">
     <div class="annunciator-grid stream-subtabs" role="tablist" aria-label="Streaming sections">
-      <button type="button" class="annunciator amber is-on stream-subtab is-active" data-stream-tab="discover" role="tab" aria-selected="true">Search &amp; Latest</button>
+      <button type="button" class="annunciator amber is-on stream-subtab is-active" data-stream-tab="discover" role="tab" aria-selected="true">Streams</button>
       <button type="button" class="annunciator red stream-subtab" data-stream-tab="p2p" role="tab" aria-selected="false">P2P &amp; Torrents</button>
       <button type="button" class="annunciator cyan stream-subtab" data-stream-tab="iptv" role="tab" aria-selected="false">IPTV</button>
       <button type="button" class="annunciator blue stream-subtab" data-stream-tab="tmdb" role="tab" aria-selected="false">TMDB Lists</button>
@@ -253,6 +253,10 @@
               <option value="mediafusion">MediaFusion</option>
               <option value="yts">YTS (Movies)</option>
             </select>
+            <select id="p2pPlayerMode" title="Preferred P2P player">
+              <option value="ffplay">Player: ffplay (All formats)</option>
+              <option value="browser">Player: Browser (H.264)</option>
+            </select>
             <button id="p2pSearchBtn" class="btn primary">Search P2P</button>
           </div>
           <div id="p2pProgress" class="stream-progress">
@@ -288,6 +292,9 @@
             </div>
             <div id="p2pLatestResults" class="stream-results"></div>
           </div>
+
+          <h3>My P2P Wishlist</h3>
+          <div id="p2pWishlistResults" class="stream-results"></div>
         </div>
       </div>
     </div>

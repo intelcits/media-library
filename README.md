@@ -15,7 +15,7 @@ Designed and tested for **Windows 10/11** and **Ubuntu 20.04+**.
 - **6 Core UI Themes:** Retro Reel (*Videoclub*), Cinema Showcase, CRT Terminal, TV Spotlight, Pulp Fiction, and Default Dark Red, plus configurable font size/family, weather widget, mini MP3 player, and backdrop screensaver.
 
 ### 2. Streaming Hub (5 Sub-Tabs)
-1. **Search & Latest**
+1. **Streams**
    - Smart search supporting movies, TV series, seasons, `S02E01` / `season N episode M` parsing, and IMDb IDs (`tt...`).
    - On-demand **TV Explorer** (`Episodes`) to browse seasons and launch full shows, seasons, or individual episodes with optional `.vtt` subtitles.
    - **7 Configurable Embed Providers:** `vidsrc.to`, `vidsrc.sh`, `yapgrid.com`, `vidlink.pro`, `embedwave.cc`, `autoembed.co`, and `2embed.cc` (all base URLs editable in **Settings**).
@@ -24,8 +24,8 @@ Designed and tested for **Windows 10/11** and **Ubuntu 20.04+**.
 2. **P2P & Torrents**
    - Completely independent torrent-native catalog: **Cinemeta** (*Top Movies* & *Top TV Shows*) and **EZTV** (*Latest Episodes*).
    - Multi-source torrent/magnet search across **Torrentio**, **MediaFusion**, and **YTS** (`https://ww9.yts-official.to`, editable in Settings).
-   - **On-the-fly Streaming (`libtorrent`):** When `libtorrent` is installed, downloads pieces sequentially (`set_sequential_download(True)`) and serves them via an internal HTTP `Range` (`206 Partial Content`) endpoint directly to **`ffplay`** or the inline HTML5 **`<video>`** player — starting playback on partial downloads with live progress, speed, seeds/peers, inline Play/Pause/-30s/+30s/Stop controls, and **automatic Spanish (Latin American preferred, English fallback) subtitles** via OpenSubtitles v3.
-   - **Quality Filter, TV Seasons, Wishlist & Tracking:** Filter torrents by `4K`, `1080p`, `720p`, or `SD`; browse TV Shows by Season and Episode; save matches with `♥ Favorite`; and track `✓ Downloaded` torrents.
+   - **On-the-fly Streaming (`libtorrent`):** When `libtorrent` is installed, downloads pieces sequentially (`set_sequential_download(True)`) and serves them via an internal HTTP `Range` (`206 Partial Content`) endpoint directly to **`ffplay`** or the inline HTML5 **`<video>`** player (with on-the-fly `ffmpeg` H.264/AAC transcoding via `/api/streaming/p2p/web_stream` so MKV/HEVC torrents play both video and audio in browsers) — starting playback on partial downloads with 1-click **▶ Quick Play**, live progress, speed, seeds/peers, inline Play/Pause/-30s/+30s/Stop controls, and **automatic Spanish (Latin American preferred, English fallback) subtitles** via OpenSubtitles v3.
+   - **Quality Filter, TV Seasons, Independent P2P Wishlist & Tracking:** Filter torrents by `4K`, `1080p`, `720p`, or `SD`; browse TV Shows by Season and Episode; save matches to a dedicated **My P2P Wishlist** (`p2p_favorites` table); and track `✓ Downloaded` torrents.
 3. **IPTV**
    - Built-in live TV from **[Free-TV/IPTV](https://github.com/Free-TV/IPTV)** and **[iptv-org/iptv](https://github.com/iptv-org/iptv)** (filterable by Country, Category, Language, or All SFW), plus custom `.m3u` / `.m3u8` playlist management.
    - Channel search, group filter, channel logos, and playback via **`ffplay`** (all streams) or **Browser HLS** (`hls.js` / native `<video>`).

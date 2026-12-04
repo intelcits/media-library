@@ -308,6 +308,19 @@ def init_db():
             added_at REAL
         )
         """)
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS p2p_favorites (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_key TEXT,
+            imdb_id TEXT,
+            tmdb_id TEXT,
+            title TEXT,
+            year TEXT,
+            poster TEXT,
+            media_type TEXT DEFAULT 'movie',
+            added_at REAL
+        )
+        """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_movies_title ON movies(title)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_movies_year ON movies(year)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_movies_country ON movies(country)")
@@ -2705,6 +2718,7 @@ class P2PStreamManager:
             "peers": st.num_peers,
             "seeds": st.num_seeds,
             "stream_url": f"/api/streaming/p2p/stream?id={sid}",
+            "web_stream_url": f"/api/streaming/p2p/web_stream?id={sid}",
             "sub_label": sub["label"] if sub else None,
             "sub_lang": sub["lang"] if sub else None,
             "sub_vtt_url": f"/api/streaming/p2p/sub?id={sid}" if sub else None,
@@ -2819,6 +2833,56 @@ class P2PStreamManager:
             except Exception:
                 pass
         return {"ok": True}
+
+    def serve_web_transcode(self, handler, sid):
+        """Transcode/remux active torrent stream to H.264/AAC fragmented MP4 for browser <video>."""
+        with self.lock:
+            info = self.streams.get(sid)
+        if not info or not info["handle"].is_valid():
+            handler.send_error(404, "Stream not found")
+            return
+        host = CFG.get("host") or "127.0.0.1"
+        port = int(CFG.get("port") or 8765)
+        src_url = f"http://{host}:{port}/api/streaming/p2p/stream?id={sid}"
+        cmd = [
+            tool_path("ffmpeg"),
+            "-hide_banner", "-loglevel", "error",
+            "-i", src_url,
+            "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+            "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+            "-f", "mp4",
+            "pipe:1",
+        ]
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        except FileNotFoundError:
+            handler.send_error(500, "ffmpeg not found")
+            return
+
+        handler.send_response(200)
+        handler.send_header("Content-Type", "video/mp4")
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        try:
+            while True:
+                buf = proc.stdout.read(65536)
+                if not buf:
+                    break
+                try:
+                    handler.wfile.write(buf)
+                    handler.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    break
+        finally:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
 
     def serve_http_range(self, handler, sid):
         with self.lock:
@@ -3068,6 +3132,42 @@ def remove_favorite(tmdb_id, media_type="movie"):
     conn = db_conn()
     try:
         conn.execute("DELETE FROM streaming_favorites WHERE tmdb_id=? AND media_type=?", (tmdb_id, media_type))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_p2p_favorites():
+    conn = db_conn()
+    try:
+        rows = conn.execute("SELECT * FROM p2p_favorites ORDER BY added_at DESC").fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def add_p2p_favorite(item_key, title, year="", poster="", media_type="movie", imdb_id="", tmdb_id=""):
+    key = str(item_key or imdb_id or tmdb_id or title or "").strip()
+    if not key:
+        return None
+    conn = db_conn()
+    try:
+        existing = conn.execute("SELECT id FROM p2p_favorites WHERE item_key=? AND media_type=?", (key, media_type)).fetchone()
+        if existing:
+            return dict(existing)
+        conn.execute(
+            "INSERT INTO p2p_favorites (item_key,imdb_id,tmdb_id,title,year,poster,media_type,added_at) VALUES (?,?,?,?,?,?,?,?)",
+            (key, str(imdb_id or ""), str(tmdb_id or ""), title, year, poster, media_type, time.time()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def remove_p2p_favorite(item_key, media_type="movie"):
+    conn = db_conn()
+    try:
+        conn.execute("DELETE FROM p2p_favorites WHERE item_key=? AND media_type=?", (str(item_key or ""), media_type))
         conn.commit()
     finally:
         conn.close()
@@ -3892,6 +3992,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             sid = (qs.get("id", [""])[0] or "").strip()
             P2P_MANAGER.serve_http_range(self, sid)
             return
+        if path == "/api/streaming/p2p/web_stream":
+            sid = (qs.get("id", [""])[0] or "").strip()
+            P2P_MANAGER.serve_web_transcode(self, sid)
+            return
+        if path == "/api/streaming/p2p/favorites":
+            self._json({"favorites": get_p2p_favorites()})
+            return
         if path == "/api/streaming/p2p/status":
             sid = (qs.get("id", [""])[0] or "").strip()
             self._json(P2P_MANAGER.status(sid))
@@ -4337,6 +4444,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/api/streaming/unfavorite":
             remove_favorite(data.get("tmdb_id"), data.get("media_type", "movie"))
+            self._json({"ok": True})
+            return
+        if path == "/api/streaming/p2p/favorite":
+            add_p2p_favorite(
+                data.get("item_key") or data.get("imdb_id") or data.get("tmdb_id"),
+                data.get("title"),
+                data.get("year"),
+                data.get("poster"),
+                data.get("media_type", "movie"),
+                data.get("imdb_id", ""),
+                data.get("tmdb_id", ""),
+            )
+            self._json({"ok": True})
+            return
+        if path == "/api/streaming/p2p/unfavorite":
+            remove_p2p_favorite(data.get("item_key") or data.get("imdb_id") or data.get("tmdb_id"), data.get("media_type", "movie"))
             self._json({"ok": True})
             return
         if path == "/api/streaming/custom-sites":
