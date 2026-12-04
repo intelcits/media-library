@@ -163,7 +163,8 @@
   <section id="streamingView" class="hidden">
     <div class="annunciator-grid stream-subtabs" role="tablist" aria-label="Streaming sections">
       <button type="button" class="annunciator amber is-on stream-subtab is-active" data-stream-tab="discover" role="tab" aria-selected="true">Search &amp; Latest</button>
-      <button type="button" class="annunciator red stream-subtab" data-stream-tab="p2p" role="tab" aria-selected="false">P2P &amp; Direct</button>
+      <button type="button" class="annunciator red stream-subtab" data-stream-tab="p2p" role="tab" aria-selected="false">P2P &amp; Torrents</button>
+      <button type="button" class="annunciator cyan stream-subtab" data-stream-tab="iptv" role="tab" aria-selected="false">IPTV</button>
       <button type="button" class="annunciator blue stream-subtab" data-stream-tab="tmdb" role="tab" aria-selected="false">TMDB Lists</button>
       <button type="button" class="annunciator green stream-subtab" data-stream-tab="sites" role="tab" aria-selected="false">FMHY &amp; Recommended Sites</button>
     </div>
@@ -258,6 +259,7 @@
             <div class="spinner"></div>
             <span>Searching titles &amp; torrents…</span>
           </div>
+          <div id="p2pPlayer" class="stream-player hidden"></div>
           <div id="p2pStreamsPanel" class="tv-explorer hidden"></div>
           <div id="p2pTvExplorer" class="tv-explorer hidden"></div>
           <div id="p2pResultsWrap" class="hidden">
@@ -268,10 +270,10 @@
           <div class="vidsrc-latest-section">
             <div class="vidsrc-latest-header">
               <div class="vidsrc-latest-tabs">
-                <h3>Latest Releases (P2P Lookup)</h3>
-                <button class="btn small p2p-kind-btn is-active" data-p2p-kind="movies">Latest Movies</button>
-                <button class="btn small p2p-kind-btn" data-p2p-kind="tvshows">Latest TV Shows</button>
-                <button class="btn small p2p-kind-btn" data-p2p-kind="episodes">Latest Episodes</button>
+                <h3>Latest Torrents (Cinemeta / EZTV)</h3>
+                <button class="btn small p2p-kind-btn is-active" data-p2p-kind="movies">Top Movies</button>
+                <button class="btn small p2p-kind-btn" data-p2p-kind="tvshows">Top TV Shows</button>
+                <button class="btn small p2p-kind-btn" data-p2p-kind="episodes">Latest Episodes (EZTV)</button>
               </div>
               <div class="vidsrc-latest-controls">
                 <button id="p2pPrevPage" class="btn small">◀ Prev</button>
@@ -286,6 +288,40 @@
             </div>
             <div id="p2pLatestResults" class="stream-results"></div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="streamTabIptv" class="stream-tab-panel hidden">
+      <div class="streaming-layout">
+        <div class="stream-col">
+          <div class="list-toolbar iptv-toolbar">
+            <select id="iptvSourceSelect" title="IPTV Source">
+              <option value="freetv">Free-TV/IPTV (Curated)</option>
+              <option value="iptvorg_country">iptv-org · By Country</option>
+              <option value="iptvorg_cat">iptv-org · By Category</option>
+              <option value="iptvorg_lang">iptv-org · By Language</option>
+              <option value="iptvorg_sfw">iptv-org · All SFW</option>
+              <option value="custom">Custom M3U8 Playlists</option>
+            </select>
+            <select id="iptvParamSelect" title="Country / Category / Language"></select>
+            <select id="iptvGroupFilter"><option value="">All groups</option></select>
+            <input id="iptvSearchFilter" type="search" placeholder="Filter channels..." class="btn" />
+            <span id="iptvCount" class="list-count"></span>
+            <button id="iptvRefreshBtn" class="btn small">Refresh</button>
+          </div>
+          <form id="iptvCustomForm" class="custom-site-form iptv-custom-form hidden">
+            <input id="iptvCustomName" type="text" placeholder="Playlist name, e.g. Argentina TV" required />
+            <input id="iptvCustomUrl" type="url" placeholder="https://example.com/playlist.m3u8" required />
+            <button class="btn primary small" type="submit">Add Playlist</button>
+            <button id="iptvCustomRemoveBtn" type="button" class="btn small hidden">Remove Selected</button>
+          </form>
+          <div id="iptvProgress" class="stream-progress">
+            <div class="spinner"></div>
+            <span>Loading IPTV playlist…</span>
+          </div>
+          <div id="iptvPlayer" class="stream-player hidden"></div>
+          <div id="iptvChannelsGrid" class="iptv-grid"></div>
         </div>
       </div>
     </div>
@@ -570,6 +606,7 @@
 
 <div id="screensaver" class="screensaver hidden"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

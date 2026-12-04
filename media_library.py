@@ -29,6 +29,13 @@ try:
 except Exception:
     HAS_REQUESTS = False
 
+try:
+    import libtorrent as lt
+    HAS_LIBTORRENT = True
+except Exception:
+    lt = None
+    HAS_LIBTORRENT = False
+
 HERE = Path(__file__).resolve().parent
 CONFIG_DIR = HERE / "config"
 DATA_DIR = HERE / "data"
@@ -47,6 +54,7 @@ DB_PATH = DATA_DIR / "medialibrary.db"
 IMAGES_DIR = CACHE_DIR / "images"
 PID_FILE = RUNTIME_DIR / "media_library.pid"
 TMDB_LISTS_DIR = DATA_DIR / "tmdb_lists"
+P2P_CACHE_DIR = DATA_DIR / "p2p_cache"
 
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".m4v", ".mpg", ".mpeg", ".wmv",
               ".flv", ".m2ts", ".mts", ".webm", ".ogv", ".ts", ".vob"}
@@ -87,6 +95,7 @@ DEFAULT_CONFIG = {
         "mediafusion": "https://mediafusion.elfhosted.com",
         "yts": "https://ww9.yts-official.to",
     },
+    "iptv_custom_lists": [],
 }
 
 
@@ -2381,6 +2390,395 @@ def fetch_p2p_streams(media_type="movie", tmdb_id=None, imdb_id=None, season=Non
     return {"imdb_id": resolved_imdb, "streams": all_streams, "errors": errors}
 
 
+_P2P_LATEST_CACHE = {}
+_IPTV_CACHE = {}
+
+
+def fetch_p2p_latest(kind="movies", page=1, force=False):
+    """Fetch torrent-native latest catalogs (Cinemeta for movies/series, EZTV for episodes)."""
+    if kind not in ("movies", "tvshows", "episodes"):
+        kind = "movies"
+    page = max(1, int(page or 1))
+    cache_key = (kind, page)
+    cached = _P2P_LATEST_CACHE.get(cache_key)
+    if cached and not force and (time.time() - cached["ts"]) < 600:
+        return cached["payload"]
+
+    if not HAS_REQUESTS:
+        return {"kind": kind, "page": page, "items": [], "error": "requests library not available"}
+
+    headers = {"User-Agent": "Mozilla/5.0"}
+    items = []
+    err = None
+    try:
+        if kind in ("movies", "tvshows"):
+            cat = "movie" if kind == "movies" else "series"
+            r = requests.get(f"https://v3-cinemeta.strem.io/catalog/{cat}/top.json", headers=headers, timeout=15)
+            if r.status_code != 200:
+                err = f"Cinemeta returned HTTP {r.status_code}"
+            else:
+                metas = r.json().get("metas") or []
+                per_page = 24
+                start = (page - 1) * per_page
+                for m in metas[start:start + per_page]:
+                    items.append({
+                        "imdb_id": m.get("imdb_id") or m.get("id"),
+                        "title": m.get("name") or "Untitled",
+                        "year": str(m.get("releaseInfo") or "")[:4],
+                        "poster": m.get("poster") or "",
+                        "genres": m.get("genres") or [],
+                        "_type": "tv" if kind == "tvshows" else "movie",
+                    })
+        else:
+            r = requests.get(f"https://eztvx.to/api/get-torrents?limit=24&page={page}", headers=headers, timeout=15)
+            if r.status_code != 200:
+                err = f"EZTV returned HTTP {r.status_code}"
+            else:
+                for t in (r.json().get("torrents") or []):
+                    raw_imdb = str(t.get("imdb_id") or "").strip()
+                    imdb_id = f"tt{raw_imdb}" if raw_imdb and not raw_imdb.startswith("tt") else raw_imdb
+                    fn = t.get("filename") or t.get("title") or "Episode"
+                    clean_name = re.sub(r"[._]+", " ", re.sub(r"\bS\d{1,2}E\d{1,3}.*$", "", fn, flags=re.I)).strip()
+                    size_mb = round((int(t.get("size_bytes") or 0)) / (1024 * 1024))
+                    items.append({
+                        "imdb_id": imdb_id,
+                        "title": clean_name or fn,
+                        "filename": fn,
+                        "season": t.get("season"),
+                        "episode": t.get("episode"),
+                        "magnet": t.get("magnet_url") or "",
+                        "seeds": t.get("seeds") or 0,
+                        "size_mb": size_mb,
+                        "_type": "tv",
+                    })
+    except Exception as exc:
+        err = str(exc)
+
+    payload = {"kind": kind, "page": page, "items": items, "error": err}
+    if not err:
+        _P2P_LATEST_CACHE[cache_key] = {"ts": time.time(), "payload": payload}
+    return payload
+
+
+class P2PStreamManager:
+    """Sequential libtorrent downloader + HTTP Range streamer for on-the-fly playback."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.session = None
+        self.streams = {}
+
+    def _ensure_session(self):
+        if not HAS_LIBTORRENT:
+            return None
+        if self.session is None:
+            P2P_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            settings = {
+                "listen_interfaces": "0.0.0.0:6881,[::]:6881",
+                "enable_dht": True,
+                "enable_lsd": True,
+                "enable_upnp": True,
+                "enable_natpmp": True,
+            }
+            try:
+                self.session = lt.session(settings)
+            except Exception:
+                self.session = lt.session()
+        return self.session
+
+    def start_stream(self, magnet):
+        if not HAS_LIBTORRENT:
+            return {"error": "libtorrent is not installed. On Ubuntu: sudo apt install python3-libtorrent | On Windows: pip install libtorrent"}
+        if not magnet or not magnet.startswith("magnet:"):
+            return {"error": "Invalid magnet URI"}
+
+        with self.lock:
+            ses = self._ensure_session()
+            # Reuse if already active
+            for sid, info in self.streams.items():
+                if info["magnet"] == magnet and info["handle"].is_valid():
+                    return self._stream_summary(sid, info)
+
+            params = lt.parse_magnet_uri(magnet)
+            params.save_path = str(P2P_CACHE_DIR)
+            params.storage_mode = lt.storage_mode_t.storage_mode_sparse
+            handle = ses.add_torrent(params)
+            handle.set_sequential_download(True)
+
+        # Wait up to 25s for metadata
+        deadline = time.time() + 25.0
+        while not handle.has_metadata():
+            if time.time() > deadline:
+                try:
+                    ses.remove_torrent(handle)
+                except Exception:
+                    pass
+                return {"error": "Timed out waiting for torrent metadata (no peers/seeds available)."}
+            time.sleep(0.25)
+
+        ti = handle.torrent_file()
+        files = ti.files()
+        best_idx = 0
+        best_size = -1
+        for idx in range(files.num_files()):
+            fpath = files.file_path(idx)
+            fsize = files.file_size(idx)
+            ext = Path(fpath).suffix.lower()
+            if ext in VIDEO_EXTS and fsize > best_size:
+                best_idx = idx
+                best_size = fsize
+        if best_size <= 0:
+            for idx in range(files.num_files()):
+                if files.file_size(idx) > best_size:
+                    best_idx = idx
+                    best_size = files.file_size(idx)
+
+        # Prioritize only the selected video file, plus first & last pieces
+        priorities = [0] * files.num_files()
+        priorities[best_idx] = 4
+        handle.prioritize_files(priorities)
+
+        file_offset = files.file_offset(best_idx)
+        file_size = files.file_size(best_idx)
+        piece_len = ti.piece_length()
+        first_piece = file_offset // piece_len
+        last_piece = (file_offset + max(0, file_size - 1)) // piece_len
+        for p in range(first_piece, min(first_piece + 6, last_piece + 1)):
+            handle.piece_priority(p, 7)
+            handle.set_piece_deadline(p, 0)
+        for p in range(max(first_piece, last_piece - 2), last_piece + 1):
+            handle.piece_priority(p, 7)
+
+        sid = uuid.uuid4().hex[:12]
+        rel_path = files.file_path(best_idx)
+        entry = {
+            "id": sid,
+            "magnet": magnet,
+            "handle": handle,
+            "file_idx": best_idx,
+            "file_path": P2P_CACHE_DIR / rel_path,
+            "filename": Path(rel_path).name,
+            "file_offset": file_offset,
+            "file_size": file_size,
+            "piece_len": piece_len,
+            "last_piece": last_piece,
+        }
+        with self.lock:
+            self.streams[sid] = entry
+        return self._stream_summary(sid, entry)
+
+    def _stream_summary(self, sid, info):
+        st = info["handle"].status()
+        return {
+            "ok": True,
+            "stream_id": sid,
+            "filename": info["filename"],
+            "size": info["file_size"],
+            "progress": round(st.progress * 100, 1),
+            "download_kbps": round(st.download_rate / 1024, 1),
+            "peers": st.num_peers,
+            "stream_url": f"/api/streaming/p2p/stream?id={sid}",
+        }
+
+    def status(self, sid):
+        with self.lock:
+            info = self.streams.get(sid)
+        if not info or not info["handle"].is_valid():
+            return {"error": "Stream not found"}
+        return self._stream_summary(sid, info)
+
+    def stop_stream(self, sid):
+        with self.lock:
+            info = self.streams.pop(sid, None)
+        if info and self.session:
+            try:
+                self.session.remove_torrent(info["handle"])
+            except Exception:
+                pass
+        return {"ok": True}
+
+    def serve_http_range(self, handler, sid):
+        with self.lock:
+            info = self.streams.get(sid)
+        if not info or not info["handle"].is_valid():
+            handler.send_error(404, "Stream not found")
+            return
+
+        total = info["file_size"]
+        range_hdr = handler.headers.get("Range")
+        start = 0
+        end = total - 1
+        status_code = 200
+        if range_hdr and range_hdr.startswith("bytes="):
+            parts = range_hdr[6:].split("-", 1)
+            if parts[0]:
+                start = int(parts[0])
+            if len(parts) > 1 and parts[1]:
+                end = min(int(parts[1]), total - 1)
+            status_code = 206
+
+        if start >= total or start > end:
+            handler.send_response(416)
+            handler.send_header("Content-Range", f"bytes */{total}")
+            handler.end_headers()
+            return
+
+        length = end - start + 1
+        ext = Path(info["filename"]).suffix.lower()
+        ctype = {
+            ".mp4": "video/mp4",
+            ".m4v": "video/mp4",
+            ".webm": "video/webm",
+            ".mkv": "video/x-matroska",
+            ".avi": "video/x-msvideo",
+        }.get(ext, "application/octet-stream")
+
+        handler.send_response(status_code)
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Accept-Ranges", "bytes")
+        handler.send_header("Content-Length", str(length))
+        if status_code == 206:
+            handler.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+        handler.end_headers()
+
+        handle = info["handle"]
+        piece_len = info["piece_len"]
+        file_offset = info["file_offset"]
+        fpath = info["file_path"]
+        pos = start
+        remaining = length
+        chunk_size = 65536
+
+        while remaining > 0 and handle.is_valid():
+            abs_byte = file_offset + pos
+            piece_idx = abs_byte // piece_len
+            # Prioritize current and next few pieces
+            for look in range(piece_idx, min(piece_idx + 4, info["last_piece"] + 1)):
+                if not handle.have_piece(look):
+                    handle.set_piece_deadline(look, (look - piece_idx) * 200)
+
+            wait_until = time.time() + 20.0
+            while not handle.have_piece(piece_idx):
+                if not handle.is_valid() or time.time() > wait_until:
+                    return
+                time.sleep(0.15)
+
+            # Wait briefly for file path to appear on disk
+            if not fpath.exists():
+                time.sleep(0.1)
+                continue
+
+            to_read = min(chunk_size, remaining, piece_len - (abs_byte % piece_len))
+            with open(fpath, "rb") as f:
+                f.seek(pos)
+                buf = f.read(to_read)
+            if not buf:
+                time.sleep(0.05)
+                continue
+            try:
+                handler.wfile.write(buf)
+                handler.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                return
+            pos += len(buf)
+            remaining -= len(buf)
+
+
+P2P_MANAGER = P2PStreamManager()
+
+
+def launch_ffplay_url(url, title="MediaLibrary"):
+    """Launch ffplay on a live HTTP/HLS/P2P stream URL (cross-platform Win10+ / Ubuntu 20.04+)."""
+    cmd = [
+        tool_path("ffplay"),
+        "-window_title", str(title or "MediaLibrary"),
+        "-autoexit",
+        "-volume", str(int(CFG.get("volume") or 80)),
+        url,
+    ]
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        threading.Thread(target=_focus_ffplay, daemon=True).start()
+        return {"ok": True}
+    except FileNotFoundError:
+        return {"error": "ffplay not found. Check ffplay_path in Settings."}
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+def parse_m3u_playlist(text):
+    """Parse an #EXTM3U playlist into a list of channel dicts."""
+    channels = []
+    cur = {}
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("#EXTINF:"):
+            m_logo = re.search(r'tvg-logo="([^"]*)"', line)
+            m_grp = re.search(r'group-title="([^"]*)"', line)
+            m_id = re.search(r'tvg-id="([^"]*)"', line)
+            name = line.split(",", 1)[1].strip() if "," in line else "Channel"
+            cur = {
+                "name": name,
+                "logo": m_logo.group(1).strip() if m_logo else "",
+                "group": m_grp.group(1).strip() if m_grp else "General",
+                "tvg_id": m_id.group(1).strip() if m_id else "",
+            }
+        elif not line.startswith("#"):
+            if line.startswith(("http://", "https://")):
+                channels.append({
+                    "name": cur.get("name") or line,
+                    "logo": cur.get("logo") or "",
+                    "group": cur.get("group") or "General",
+                    "tvg_id": cur.get("tvg_id") or "",
+                    "url": line,
+                })
+            cur = {}
+    return channels
+
+
+def fetch_iptv_channels(source="freetv", param="ar", force=False):
+    """Fetch and parse IPTV channels from Free-TV, iptv-org, or custom M3U8 playlists."""
+    if not HAS_REQUESTS:
+        return {"channels": [], "error": "requests library not available"}
+
+    url = ""
+    if source == "freetv":
+        url = "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"
+    elif source == "iptvorg_country":
+        code = re.sub(r"[^a-z0-9]", "", (param or "ar").lower()) or "ar"
+        url = f"https://iptv-org.github.io/iptv/countries/{code}.m3u"
+    elif source == "iptvorg_cat":
+        cat = re.sub(r"[^a-z0-9_-]", "", (param or "movies").lower()) or "movies"
+        url = f"https://iptv-org.github.io/iptv/categories/{cat}.m3u"
+    elif source == "iptvorg_lang":
+        lang = re.sub(r"[^a-z]", "", (param or "spa").lower()) or "spa"
+        url = f"https://iptv-org.github.io/iptv/languages/{lang}.m3u"
+    elif source == "iptvorg_sfw":
+        url = "https://iptv-org.github.io/iptv/index.sfw.m3u"
+    elif source == "custom":
+        url = (param or "").strip()
+        if not url.startswith(("http://", "https://")):
+            return {"channels": [], "error": "Select a custom playlist URL"}
+
+    cache_key = url
+    cached = _IPTV_CACHE.get(cache_key)
+    if cached and not force and (time.time() - cached["ts"]) < 43200:
+        return cached["payload"]
+
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        if r.status_code != 200:
+            return {"channels": [], "error": f"Playlist returned HTTP {r.status_code}"}
+        channels = parse_m3u_playlist(r.text)
+        payload = {"source": source, "url": url, "channels": channels[:1500], "total": len(channels), "error": None}
+        _IPTV_CACHE[cache_key] = {"ts": time.time(), "payload": payload}
+        return payload
+    except Exception as exc:
+        return {"channels": [], "error": str(exc)}
+
+
 def get_streaming_sites():
     fetch_streaming_sites()
     conn = db_conn()
@@ -3255,6 +3653,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
             season_val = int(season_raw) if (season_raw is not None and str(season_raw).isdigit()) else None
             self._json(fetch_tmdb_tv_details(tid, season=season_val))
             return
+        if path == "/api/streaming/p2p/capabilities":
+            self._json({"libtorrent": HAS_LIBTORRENT})
+            return
+        if path == "/api/streaming/p2p/latest":
+            kind = (qs.get("kind", ["movies"])[0] or "movies").strip().lower()
+            try:
+                page = int(qs.get("page", ["1"])[0] or 1)
+            except Exception:
+                page = 1
+            force = (qs.get("refresh", ["0"])[0] or "0") == "1"
+            self._json(fetch_p2p_latest(kind=kind, page=page, force=force))
+            return
+        if path == "/api/streaming/p2p/stream":
+            sid = (qs.get("id", [""])[0] or "").strip()
+            P2P_MANAGER.serve_http_range(self, sid)
+            return
+        if path == "/api/streaming/p2p/status":
+            sid = (qs.get("id", [""])[0] or "").strip()
+            self._json(P2P_MANAGER.status(sid))
+            return
+        if path == "/api/iptv/channels":
+            source = (qs.get("source", ["freetv"])[0] or "freetv").strip().lower()
+            param = urllib.parse.unquote(qs.get("param", [""])[0] or "").strip()
+            force = (qs.get("refresh", ["0"])[0] or "0") == "1"
+            self._json(fetch_iptv_channels(source=source, param=param, force=force))
+            return
+        if path == "/api/iptv/custom":
+            self._json({"lists": CFG.get("iptv_custom_lists") or []})
+            return
         if path == "/api/streaming/p2p/streams":
             mtype = (qs.get("type", ["movie"])[0] or "movie").strip().lower()
             tid = (qs.get("tmdb_id", [""])[0] or "").strip()
@@ -3677,6 +4104,55 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 sites = add_custom_streaming_site(name, action_url)
                 self._json({"ok": True, "sites": sites})
                 return
+        if path == "/api/streaming/p2p/start":
+            magnet = str(data.get("magnet") or "").strip()
+            self._json(P2P_MANAGER.start_stream(magnet))
+            return
+        if path == "/api/streaming/p2p/stop":
+            sid = str(data.get("id") or "").strip()
+            self._json(P2P_MANAGER.stop_stream(sid))
+            return
+        if path == "/api/streaming/p2p/play_ffplay":
+            magnet = str(data.get("magnet") or "").strip()
+            title = str(data.get("title") or "P2P Stream").strip()
+            res = P2P_MANAGER.start_stream(magnet)
+            if res.get("error"):
+                self._json(res)
+                return
+            host = CFG.get("host") or "127.0.0.1"
+            port = int(CFG.get("port") or 8765)
+            local_url = f"http://{host}:{port}{res['stream_url']}"
+            ff = launch_ffplay_url(local_url, title=title)
+            if ff.get("error"):
+                self._json(ff)
+                return
+            self._json(res)
+            return
+        if path == "/api/iptv/custom":
+            action = str(data.get("action") or "add").strip().lower()
+            url = str(data.get("url") or "").strip()
+            name = str(data.get("name") or "").strip()
+            lists = list(CFG.get("iptv_custom_lists") or [])
+            if action == "remove":
+                lists = [x for x in lists if x.get("url") != url]
+            else:
+                if not name or not re.match(r"^https?://", url, re.I):
+                    self._json({"error": "name and http(s) url are required"}, 400)
+                    return
+                if not any(x.get("url") == url for x in lists):
+                    lists.append({"name": name, "url": url})
+            CFG["iptv_custom_lists"] = lists
+            save_config(CFG)
+            self._json({"ok": True, "lists": lists})
+            return
+        if path == "/api/iptv/play_ffplay":
+            url = str(data.get("url") or "").strip()
+            title = str(data.get("title") or "IPTV").strip()
+            if not re.match(r"^https?://", url, re.I):
+                self._json({"error": "Valid http(s) stream URL required"}, 400)
+                return
+            self._json(launch_ffplay_url(url, title=title))
+            return
         if path == "/api/shutdown":
             do_stop()
             SHUTDOWN_REQUESTED = True

@@ -355,9 +355,9 @@ body[data-theme="modern"] .detail-info {
 /* Streaming sub-tabs (Boeing 737-200 System Annunciators), VidSrc latest, and TV Episode Explorer */
 .annunciator-grid.stream-subtabs {
   display:grid;
-  grid-template-columns:repeat(4, minmax(0, 1fr));
+  grid-template-columns:repeat(5, minmax(0, 1fr));
   gap:6px;
-  max-width:880px;
+  max-width:1080px;
   background:#141618;
   padding:6px;
   border-radius:3px;
@@ -410,6 +410,25 @@ body[data-theme="modern"] .detail-info {
   text-shadow:0 0 6px #ff3b30;
   box-shadow:inset 0 0 8px rgba(255, 59, 48, 0.5), 0 0 8px rgba(255, 59, 48, 0.4);
 }
+.annunciator.stream-subtab.is-on.cyan {
+  background:#06343d;
+  color:#00e5ff;
+  border-color:#00e5ff;
+  text-shadow:0 0 6px #00e5ff;
+  box-shadow:inset 0 0 8px rgba(0, 229, 255, 0.45), 0 0 8px rgba(0, 229, 255, 0.35);
+}
+.iptv-toolbar { margin-bottom:12px; }
+.iptv-custom-form { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+.iptv-custom-form input { flex:1; min-width:180px; }
+.iptv-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; }
+.iptv-card { display:flex; flex-direction:column; gap:8px; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:10px; }
+.iptv-card-head { display:flex; align-items:center; gap:10px; min-width:0; }
+.iptv-logo { width:44px; height:44px; object-fit:contain; border-radius:6px; background:#0b0d12; border:1px solid var(--border); flex-shrink:0; }
+.iptv-logo-fallback { width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:6px; background:var(--panel2); border:1px solid var(--border); color:var(--muted); font-size:11px; font-weight:700; flex-shrink:0; }
+.iptv-meta { min-width:0; flex:1; }
+.iptv-name { font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.iptv-group { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.iptv-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; }
 .p2p-kind-btn.is-active { background:var(--accent); color:#fff; border-color:var(--accent); }
 .p2p-stream-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border-radius:6px; background:var(--panel2); border:1px solid var(--border); }
 .p2p-stream-info { min-width:0; flex:1; }

@@ -1440,9 +1440,11 @@ let vidsrcLoadedOnce = false;
 let p2pKind = "movies";
 let p2pPage = 1;
 let p2pLoadedOnce = false;
+let iptvLoadedOnce = false;
+let p2pHasLibtorrent = null;
 
 function switchStreamSubtab(tab) {
-  const map = { discover: "streamTabDiscover", p2p: "streamTabP2p", tmdb: "streamTabTmdb", sites: "streamTabSites" };
+  const map = { discover: "streamTabDiscover", p2p: "streamTabP2p", iptv: "streamTabIptv", tmdb: "streamTabTmdb", sites: "streamTabSites" };
   document.querySelectorAll(".stream-subtab").forEach((btn) => {
     const active = btn.dataset.streamTab === tab;
     btn.classList.toggle("is-active", active);
@@ -1454,6 +1456,7 @@ function switchStreamSubtab(tab) {
     if (el) el.classList.toggle("hidden", key !== tab);
   });
   if (tab === "p2p" && !p2pLoadedOnce) loadP2pLatest();
+  if (tab === "iptv" && !iptvLoadedOnce) initIptvTab();
 }
 
 document.querySelectorAll(".stream-subtab").forEach((btn) => {
@@ -1914,9 +1917,82 @@ function p2pTitleKey(type, id, season = null, episode = null) {
   return `t:${type}:${id}${season != null ? `:s${season}e${episode ?? 1}` : ""}`;
 }
 
+let _p2pPollTimer = null;
+
+async function ensureP2pCapabilities() {
+  if (p2pHasLibtorrent !== null) return p2pHasLibtorrent;
+  try {
+    const d = await api("/api/streaming/p2p/capabilities");
+    p2pHasLibtorrent = Boolean(d.libtorrent);
+  } catch (e) {
+    p2pHasLibtorrent = false;
+  }
+  return p2pHasLibtorrent;
+}
+
+async function startP2pPlayback(magnet, title, mode = "browser") {
+  const player = $("p2pPlayer");
+  if (!magnet) return;
+  if (_p2pPollTimer) { clearInterval(_p2pPollTimer); _p2pPollTimer = null; }
+  if (player) {
+    player.classList.remove("hidden");
+    player.innerHTML = `<div class="player-bar-row"><strong style="color:#fff">Buffering torrent metadata &amp; first pieces for ${escapeHtml(title)}…</strong></div>`;
+    player.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  const endpoint = mode === "ffplay" ? "/api/streaming/p2p/play_ffplay" : "/api/streaming/p2p/start";
+  let res;
+  try {
+    res = await api(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ magnet, title }),
+    });
+  } catch (e) {
+    res = { error: e.message };
+  }
+  if (res.error) {
+    if (player) {
+      player.innerHTML = `
+        <div class="player-bar-row">
+          <strong style="color:#ff6262">${escapeHtml(res.error)}</strong>
+          <button type="button" class="btn small" id="p2pErrClose" style="margin-left:auto;">✕</button>
+        </div>`;
+      player.querySelector("#p2pErrClose").onclick = () => { player.classList.add("hidden"); player.innerHTML = ""; };
+    }
+    return;
+  }
+
+  const sid = res.stream_id;
+  if (player) {
+    player.innerHTML = `
+      <div class="player-bar-row">
+        <strong style="color:#fff">${escapeHtml(res.filename || title)}</strong>
+        <span id="p2pStreamStats" style="color:var(--muted);margin-left:12px;">${res.progress}% · ${res.download_kbps} KB/s · ${res.peers} peers</span>
+        <button type="button" class="btn small" id="p2pStopStream" style="margin-left:auto;">⏹ Stop Torrent</button>
+      </div>
+      ${mode === "browser" ? `<video controls autoplay playsinline src="${escapeHtml(res.stream_url)}" style="width:100%;max-height:480px;background:#000;display:block;"></video>` : ""}`;
+    player.querySelector("#p2pStopStream").onclick = async () => {
+      if (_p2pPollTimer) { clearInterval(_p2pPollTimer); _p2pPollTimer = null; }
+      await api("/api/streaming/p2p/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sid }) });
+      player.classList.add("hidden");
+      player.innerHTML = "";
+    };
+  }
+
+  _p2pPollTimer = setInterval(async () => {
+    try {
+      const st = await api(`/api/streaming/p2p/status?id=${encodeURIComponent(sid)}`);
+      const el = $("p2pStreamStats");
+      if (st.error || !el) { clearInterval(_p2pPollTimer); _p2pPollTimer = null; return; }
+      el.textContent = `${st.progress}% · ${st.download_kbps} KB/s · ${st.peers} peers`;
+    } catch (e) {}
+  }, 2000);
+}
+
 async function openP2pStreams(it, title, year, season = null, episode = null) {
   const panel = $("p2pStreamsPanel");
   if (!panel) return;
+  const hasLt = await ensureP2pCapabilities();
   const tmdbId = it.tmdb_id || it.id || "";
   const imdbId = it.imdb_id || "";
   const type = it._type === "tv" ? "tv" : "movie";
@@ -1930,7 +2006,7 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
   let data;
   try {
     const params = new URLSearchParams({ type, addon });
-    if (tmdbId) params.set("tmdb_id", tmdbId);
+    if (tmdbId && /^\d+$/.test(String(tmdbId))) params.set("tmdb_id", tmdbId);
     if (imdbId) params.set("imdb_id", imdbId);
     if (title) params.set("title", title);
     if (year) params.set("year", year);
@@ -1949,6 +2025,7 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
       <div>
         <h4>${escapeHtml(title)}${year ? ` (${year})` : ""}${escapeHtml(suffix)}</h4>
         <p class="muted">${data.imdb_id ? `IMDb: ${escapeHtml(data.imdb_id)} · ` : ""}${streams.length} torrent(s) found${errs.length ? ` · Warnings: ${escapeHtml(errs.join("; "))}` : ""}</p>
+        ${!hasLt ? `<p class="muted" style="color:var(--accent2);margin-top:4px;">Tip: install <code>libtorrent</code> for on-the-fly streaming (Ubuntu: <code>sudo apt install python3-libtorrent</code> · Windows: <code>pip install libtorrent</code>).</p>` : ""}
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <button type="button" class="btn small ${isP2pDownloaded(titleKey) ? "is-downloaded" : ""}" id="p2pToggleTitleDl">${isP2pDownloaded(titleKey) ? "✓ Downloaded" : "Mark Downloaded"}</button>
@@ -1988,10 +2065,11 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
         <div class="p2p-stream-title">${escapeHtml(st.title)}</div>
       </div>
       <div class="p2p-stream-actions">
+        ${st.magnet && hasLt ? `<button type="button" class="btn small primary p2p-ffplay-btn">▶ Stream (ffplay)</button><button type="button" class="btn small p2p-browser-btn">▶ Browser</button>` : ""}
         ${st.direct_url ? `<a class="btn small primary" href="${escapeHtml(st.direct_url)}" target="_blank" rel="noopener noreferrer nofollow">▶ Direct</a>` : ""}
-        ${st.magnet ? `<a class="btn small primary magnet-link-btn" href="${escapeHtml(st.magnet)}">🧲 Magnet</a><button type="button" class="btn small copy-magnet-btn">Copy</button>` : ""}
+        ${st.magnet ? `<a class="btn small ${hasLt ? "" : "primary"} magnet-link-btn" href="${escapeHtml(st.magnet)}">🧲 Magnet</a><button type="button" class="btn small copy-magnet-btn">Copy</button>` : ""}
       </div>`;
-    row.querySelector(".magnet-link-btn")?.addEventListener("click", () => {
+    const markRowDownloaded = () => {
       if (ihKey) setP2pDownloaded(ihKey, true);
       if (titleKey) setP2pDownloaded(titleKey, true);
       row.classList.add("is-downloaded");
@@ -2003,7 +2081,10 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
       if (nameEl && !nameEl.querySelector(".stream-badge.dl")) {
         nameEl.insertAdjacentHTML("beforeend", ` <span class="stream-badge dl">✓ Downloaded</span>`);
       }
-    });
+    };
+    row.querySelector(".p2p-ffplay-btn")?.addEventListener("click", () => { markRowDownloaded(); startP2pPlayback(st.magnet, `${title}${suffix}`, "ffplay"); });
+    row.querySelector(".p2p-browser-btn")?.addEventListener("click", () => { markRowDownloaded(); startP2pPlayback(st.magnet, `${title}${suffix}`, "browser"); });
+    row.querySelector(".magnet-link-btn")?.addEventListener("click", markRowDownloaded);
     row.querySelector(".copy-magnet-btn")?.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(st.magnet);
@@ -2216,6 +2297,7 @@ async function doP2pSearch() {
 
 async function loadP2pLatest(force = false) {
   p2pLoadedOnce = true;
+  await ensureP2pCapabilities();
   const progress = $("p2pLatestProgress");
   const container = $("p2pLatestResults");
   if (!container) return;
@@ -2226,7 +2308,7 @@ async function loadP2pLatest(force = false) {
   container.innerHTML = "";
   let data;
   try {
-    data = await api(`/api/streaming/vidsrc/latest?kind=${encodeURIComponent(p2pKind)}&page=${p2pPage}&refresh=${force ? 1 : 0}`);
+    data = await api(`/api/streaming/p2p/latest?kind=${encodeURIComponent(p2pKind)}&page=${p2pPage}&refresh=${force ? 1 : 0}`);
   } catch (e) {
     data = { items: [], error: e.message };
   } finally {
@@ -2234,7 +2316,7 @@ async function loadP2pLatest(force = false) {
   }
 
   if (data.error) {
-    container.innerHTML = `<div class="empty">Could not load latest releases: ${escapeHtml(data.error)}</div>`;
+    container.innerHTML = `<div class="empty">Could not load P2P catalog: ${escapeHtml(data.error)}</div>`;
     return;
   }
   const items = data.items || [];
@@ -2248,59 +2330,44 @@ async function loadP2pLatest(force = false) {
     card.className = "stream-card";
     const isEp = p2pKind === "episodes";
     const isTv = p2pKind === "tvshows" || isEp;
-    const rawTitle = it.clean_title || it.show_title || it.title || "Untitled";
-    const year = (it.release_date || "").slice(0, 4);
-    const poster = it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : "";
+    const rawTitle = it.title || "Untitled";
+    const year = it.year || "";
+    const poster = it.poster || "";
     const seCode = isEp && it.season ? formatSE(it.season, it.episode) : "";
     const seBadge = seCode ? `<span class="stream-badge accent">${escapeHtml(seCode)}</span>` : "";
-    const tKey = p2pTitleKey(isTv ? "tv" : "movie", it.tmdb_id || it.imdb_id, isEp ? Number(it.season) : null, isEp ? Number(it.episode) : null);
+    const seedBadge = isEp && it.seeds != null ? `<span class="stream-badge">${it.seeds} seeds</span>` : "";
+    const tKey = p2pTitleKey(isTv ? "tv" : "movie", it.imdb_id, isEp ? Number(it.season) : null, isEp ? Number(it.episode) : null);
     const dlBadge = isP2pDownloaded(tKey) ? `<span class="stream-badge dl">✓ Downloaded</span>` : "";
-    const addedStr = it.time_added ? it.time_added.slice(0, 10) : "";
 
     card.innerHTML = `
       ${poster ? `<img src="${poster}" alt="" />` : `<div class="stream-no-poster">${isTv ? "TV" : "Movie"}</div>`}
-      <div class="stream-badges">${seBadge}${dlBadge}</div>
+      <div class="stream-badges">${seBadge}${seedBadge}${dlBadge}</div>
       <div class="t">${escapeHtml(rawTitle)}</div>
-      <div class="y">${year || addedStr}${addedStr && year ? " · " + addedStr : ""}</div>
+      <div class="y">${year || (it.size_mb ? `${it.size_mb} MB` : "")}</div>
       <div class="stream-card-actions">
-        ${isTv ? `<button type="button" class="btn small browse-tv-btn">Episodes</button>` : `<button type="button" class="btn small primary fetch-p2p-btn">🧲 P2P</button>`}
-        ${it.tmdb_id ? `<button type="button" class="btn small fav-btn">♥</button>` : ""}
+        ${isEp && it.magnet && p2pHasLibtorrent ? `<button type="button" class="btn small primary ep-stream-btn">▶ Stream</button>` : ""}
+        ${isEp && it.magnet ? `<a class="btn small ${p2pHasLibtorrent ? "" : "primary"} ep-mag-btn" href="${escapeHtml(it.magnet)}">🧲</a>` : ""}
+        <button type="button" class="btn small primary fetch-p2p-btn">${isEp ? "More" : "🧲 Torrents"}</button>
       </div>`;
 
-    const payload = { id: it.tmdb_id || it.imdb_id, tmdb_id: it.tmdb_id, imdb_id: it.imdb_id, _type: isTv ? "tv" : "movie" };
+    const payload = { id: it.imdb_id, imdb_id: it.imdb_id, _type: isTv ? "tv" : "movie" };
     const clickAction = () => {
       if (isEp) {
         openP2pStreams(payload, rawTitle, year, Number(it.season), Number(it.episode));
-      } else if (isTv) {
-        openP2pTvExplorer(payload, rawTitle, year);
       } else {
-        openP2pStreams(payload, rawTitle, year);
+        openP2pStreams(payload, rawTitle, year, isTv ? 1 : null, isTv ? 1 : null);
       }
     };
     card.querySelector("img, .stream-no-poster")?.addEventListener("click", (ev) => { ev.stopPropagation(); clickAction(); });
     card.querySelector(".t")?.addEventListener("click", (ev) => { ev.stopPropagation(); clickAction(); });
-    card.querySelector(".browse-tv-btn")?.addEventListener("click", (ev) => {
+    card.querySelector(".fetch-p2p-btn")?.addEventListener("click", (ev) => { ev.stopPropagation(); clickAction(); });
+    card.querySelector(".ep-stream-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      openP2pTvExplorer(payload, rawTitle, year, it.season ? Number(it.season) : null, it.episode ? Number(it.episode) : null);
+      setP2pDownloaded(tKey, true);
+      startP2pPlayback(it.magnet, `${rawTitle} ${seCode}`, "ffplay");
     });
-    card.querySelector(".fetch-p2p-btn")?.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      openP2pStreams(payload, rawTitle, year);
-    });
-    card.querySelector(".fav-btn")?.addEventListener("click", async (ev) => {
-      ev.stopPropagation();
-      await api("/api/streaming/favorite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tmdb_id: Number(it.tmdb_id),
-          title: rawTitle,
-          year,
-          poster: poster || null,
-          media_type: isTv ? "tv" : "movie",
-        }),
-      });
-      loadWishlist();
+    card.querySelector(".ep-mag-btn")?.addEventListener("click", () => {
+      setP2pDownloaded(tKey, true);
     });
     container.appendChild(card);
   });
@@ -2319,6 +2386,196 @@ document.querySelectorAll(".p2p-kind-btn").forEach((btn) => {
 $("p2pPrevPage")?.addEventListener("click", () => { if (p2pPage > 1) { p2pPage--; loadP2pLatest(); } });
 $("p2pNextPage")?.addEventListener("click", () => { p2pPage++; loadP2pLatest(); });
 $("p2pRefreshBtn")?.addEventListener("click", () => loadP2pLatest(true));
+
+// ---- IPTV (Free-TV / iptv-org / Custom M3U8) ----
+const IPTV_COUNTRIES = [
+  ["ar", "Argentina (ar)"], ["es", "Spain (es)"], ["us", "United States (us)"],
+  ["uk", "United Kingdom (uk)"], ["mx", "Mexico (mx)"], ["br", "Brazil (br)"],
+  ["cl", "Chile (cl)"], ["co", "Colombia (co)"], ["uy", "Uruguay (uy)"],
+  ["fr", "France (fr)"], ["de", "Germany (de)"], ["it", "Italy (it)"], ["jp", "Japan (jp)"],
+];
+const IPTV_CATEGORIES = [
+  "movies", "news", "sports", "music", "documentary", "entertainment",
+  "kids", "science", "comedy", "classic", "animation", "culture",
+];
+const IPTV_LANGUAGES = [
+  ["spa", "Spanish (spa)"], ["eng", "English (eng)"], ["por", "Portuguese (por)"],
+  ["fra", "French (fra)"], ["ita", "Italian (ita)"], ["deu", "German (deu)"],
+];
+let iptvAllChannels = [];
+let iptvHls = null;
+
+async function populateIptvParams() {
+  const src = $("iptvSourceSelect")?.value || "freetv";
+  const paramSel = $("iptvParamSelect");
+  const customForm = $("iptvCustomForm");
+  const removeBtn = $("iptvCustomRemoveBtn");
+  if (!paramSel) return;
+
+  customForm?.classList.toggle("hidden", src !== "custom");
+  removeBtn?.classList.toggle("hidden", src !== "custom");
+
+  if (src === "freetv" || src === "iptvorg_sfw") {
+    paramSel.classList.add("hidden");
+    paramSel.innerHTML = "";
+    return;
+  }
+  paramSel.classList.remove("hidden");
+  if (src === "iptvorg_country") {
+    paramSel.innerHTML = IPTV_COUNTRIES.map(([c, lbl]) => `<option value="${c}">${lbl}</option>`).join("");
+  } else if (src === "iptvorg_cat") {
+    paramSel.innerHTML = IPTV_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join("");
+  } else if (src === "iptvorg_lang") {
+    paramSel.innerHTML = IPTV_LANGUAGES.map(([c, lbl]) => `<option value="${c}">${lbl}</option>`).join("");
+  } else if (src === "custom") {
+    try {
+      const d = await api("/api/iptv/custom");
+      const lists = d.lists || [];
+      paramSel.innerHTML = lists.length
+        ? lists.map((l) => `<option value="${escapeHtml(l.url)}">${escapeHtml(l.name)}</option>`).join("")
+        : `<option value="">No custom playlists yet</option>`;
+    } catch (e) {
+      paramSel.innerHTML = `<option value="">No custom playlists yet</option>`;
+    }
+  }
+}
+
+function renderIptvChannels() {
+  const grid = $("iptvChannelsGrid");
+  if (!grid) return;
+  const q = ($("iptvSearchFilter")?.value || "").trim().toLowerCase();
+  const grp = $("iptvGroupFilter")?.value || "";
+  const filtered = iptvAllChannels.filter((ch) => {
+    if (grp && ch.group !== grp) return false;
+    if (q && !(ch.name || "").toLowerCase().includes(q) && !(ch.group || "").toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if ($("iptvCount")) $("iptvCount").textContent = `${filtered.length} channels`;
+  grid.innerHTML = "";
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="empty">No channels match the current filter.</div>`;
+    return;
+  }
+  filtered.slice(0, 300).forEach((ch) => {
+    const card = document.createElement("div");
+    card.className = "iptv-card";
+    card.innerHTML = `
+      <div class="iptv-card-head">
+        ${ch.logo ? `<img class="iptv-logo" src="${escapeHtml(ch.logo)}" alt="" onerror="this.style.display='none'" />` : `<div class="iptv-logo-fallback">TV</div>`}
+        <div class="iptv-meta">
+          <div class="iptv-name" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}</div>
+          <div class="iptv-group">${escapeHtml(ch.group || "General")}</div>
+        </div>
+      </div>
+      <div class="iptv-actions">
+        <button type="button" class="btn small primary iptv-ffplay-btn">▶ ffplay</button>
+        <button type="button" class="btn small iptv-browser-btn">▶ Browser</button>
+      </div>`;
+    card.querySelector(".iptv-ffplay-btn").onclick = async () => {
+      const r = await api("/api/iptv/play_ffplay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: ch.url, title: ch.name }),
+      });
+      if (r.error) alert(r.error);
+    };
+    card.querySelector(".iptv-browser-btn").onclick = () => playIptvInBrowser(ch);
+    grid.appendChild(card);
+  });
+}
+
+function playIptvInBrowser(ch) {
+  const player = $("iptvPlayer");
+  if (!player) return;
+  if (iptvHls) { try { iptvHls.destroy(); } catch (e) {} iptvHls = null; }
+  player.classList.remove("hidden");
+  player.innerHTML = `
+    <div class="player-bar-row">
+      <strong style="color:#fff">${escapeHtml(ch.name)}</strong>
+      <span style="color:var(--muted);margin-left:12px;">${escapeHtml(ch.group || "")}</span>
+      <button type="button" class="btn small" id="iptvPlayerClose" style="margin-left:auto;">✕ Close</button>
+    </div>
+    <video id="iptvVideo" controls autoplay playsinline style="width:100%;max-height:480px;background:#000;display:block;"></video>`;
+  player.querySelector("#iptvPlayerClose").onclick = () => {
+    if (iptvHls) { try { iptvHls.destroy(); } catch (e) {} iptvHls = null; }
+    player.classList.add("hidden");
+    player.innerHTML = "";
+  };
+  const video = player.querySelector("#iptvVideo");
+  if (window.Hls && window.Hls.isSupported() && /\.m3u8(\?|$)/i.test(ch.url)) {
+    iptvHls = new window.Hls();
+    iptvHls.loadSource(ch.url);
+    iptvHls.attachMedia(video);
+  } else {
+    video.src = ch.url;
+  }
+  player.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function loadIptvChannels(force = false) {
+  iptvLoadedOnce = true;
+  const src = $("iptvSourceSelect")?.value || "freetv";
+  const param = $("iptvParamSelect")?.value || "";
+  const progress = $("iptvProgress");
+  const grid = $("iptvChannelsGrid");
+  if (!grid) return;
+
+  progress?.classList.add("active");
+  grid.innerHTML = "";
+  let data;
+  try {
+    const qs = new URLSearchParams({ source: src, param, refresh: force ? "1" : "0" });
+    data = await api(`/api/iptv/channels?${qs.toString()}`);
+  } catch (e) {
+    data = { channels: [], error: e.message };
+  } finally {
+    progress?.classList.remove("active");
+  }
+
+  if (data.error) {
+    iptvAllChannels = [];
+    if ($("iptvCount")) $("iptvCount").textContent = "0 channels";
+    grid.innerHTML = `<div class="empty">${escapeHtml(data.error)}</div>`;
+    return;
+  }
+
+  iptvAllChannels = data.channels || [];
+  const groups = [...new Set(iptvAllChannels.map((c) => c.group).filter(Boolean))].sort();
+  const grpSel = $("iptvGroupFilter");
+  if (grpSel) {
+    grpSel.innerHTML = `<option value="">All groups</option>` + groups.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+  }
+  renderIptvChannels();
+}
+
+async function initIptvTab() {
+  await populateIptvParams();
+  await loadIptvChannels();
+}
+
+$("iptvSourceSelect")?.addEventListener("change", async () => { await populateIptvParams(); await loadIptvChannels(); });
+$("iptvParamSelect")?.addEventListener("change", () => loadIptvChannels());
+$("iptvGroupFilter")?.addEventListener("change", () => renderIptvChannels());
+$("iptvSearchFilter")?.addEventListener("input", () => renderIptvChannels());
+$("iptvRefreshBtn")?.addEventListener("click", () => loadIptvChannels(true));
+$("iptvCustomForm")?.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const name = ($("iptvCustomName")?.value || "").trim();
+  const url = ($("iptvCustomUrl")?.value || "").trim();
+  if (!name || !url) return;
+  await api("/api/iptv/custom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "add", name, url }) });
+  if ($("iptvCustomName")) $("iptvCustomName").value = "";
+  if ($("iptvCustomUrl")) $("iptvCustomUrl").value = "";
+  await populateIptvParams();
+  await loadIptvChannels();
+});
+$("iptvCustomRemoveBtn")?.addEventListener("click", async () => {
+  const url = $("iptvParamSelect")?.value || "";
+  if (!url) return;
+  await api("/api/iptv/custom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "remove", url }) });
+  await populateIptvParams();
+  await loadIptvChannels();
+});
 $("streamSearchBtn").onclick = doStreamSearch;
 $("streamQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") doStreamSearch(); });
 $("refreshStreamSites").onclick = () => loadStreamingSites(true);
