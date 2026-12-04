@@ -1,0 +1,165 @@
+:root {
+  --bg: #170f0b;
+  --panel: #261913;
+  --panel2: #342219;
+  --accent: #d9a441;
+  --accent2: #e07a5f;
+  --text: #f7ebd9;
+  --muted: #c2a896;
+  --border: #5c3c2b;
+  --radius: 4px;
+}
+
+body {
+  background: linear-gradient(180deg, #2b1b13 0%, #19100c 48%, #0e0907 100%);
+  background-attachment: fixed;
+}
+
+.topbar {
+  background: #21150f;
+  border-bottom: 4px solid var(--accent);
+  box-shadow: 0 5px 0 rgba(0,0,0,.35);
+}
+.brand { letter-spacing: .06em; text-transform: uppercase; color: #f6d58e; }
+.brand small { color: var(--accent2); font-size: .55em; letter-spacing: .1em; margin-left: 8px; }
+
+.btn, .top-controls input, .top-controls select, .toolbar input, .toolbar select,
+.filters-panel, .filters-panel select, .search-wrap input {
+  border-radius: 3px;
+  border-color: var(--border);
+}
+.btn { text-transform: uppercase; letter-spacing: .04em; }
+.btn:hover { background: #462e22; }
+.btn.primary { background: var(--accent); border-color: #f0c26b; color: #1b110c; font-weight: 700; }
+
+main { max-width: 1920px; margin: 0 auto; }
+
+#grid {
+  display: block;
+  position: relative;
+  margin: 14px -18px 0;
+  padding: 24px clamp(8px, 1.2vw, 24px) 90px;
+  overflow: hidden;
+  perspective: 1600px;
+  background:
+    linear-gradient(rgba(18,11,8,.76), rgba(10,6,4,.90)),
+    url("/static/img/videoclub-library-background.png");
+  background-size: cover, 100% auto;
+  background-position: center, top center;
+  background-attachment: scroll, fixed;
+  background-repeat: no-repeat, repeat-y;
+  border-top: 1px solid rgba(217,164,65,.22);
+}
+.shelf-layout { display: block !important; }
+.shelf-layout.hidden { display: none !important; }
+
+/* Dark Walnut / Mahogany Library Bookcase */
+.genre-shelf {
+  position: relative;
+  width: min(1760px, calc(100vw - 40px));
+  margin: 30px auto 58px;
+  padding: 0 18px 18px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255,214,140,.14) 0%, transparent 58%),
+    linear-gradient(180deg, #2d1b13 0%, #1f120d 86%, #140c08 100%);
+  border-left: 16px solid #4a2d1d;
+  border-right: 16px solid #4a2d1d;
+  border-top: 6px solid #593724;
+  box-shadow: inset 0 18px 34px rgba(0,0,0,.62), 0 14px 26px rgba(0,0,0,.5);
+  transform-style: preserve-3d;
+}
+.genre-shelf::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -16px; right: -16px; bottom: -2px;
+  height: 18px;
+  background: linear-gradient(180deg, #6b432b 0%, #44291a 55%, #24150d 100%);
+  border-top: 1px solid #966444;
+  box-shadow: 0 10px 0 #090604, 0 18px 26px rgba(0,0,0,.65);
+}
+.shelf-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: fit-content;
+  min-width: 150px;
+  position: relative;
+  z-index: 10;
+  margin: 12px 0 14px;
+  padding: 7px 18px 8px;
+  color: #f6d58e;
+  background: linear-gradient(180deg, #523819, #2f1f0c);
+  border: 2px solid #d9a441;
+  box-shadow: inset 0 1px 0 rgba(255,230,170,.25), 0 4px 0 #170e06, 0 8px 14px rgba(0,0,0,.45);
+}
+.shelf-label { color: #f6d58e; font-family: Georgia, serif; font-size: 1.1em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; }
+.shelf-label::before { content: "◆"; color: #d9a441; font-size: .7em; margin-right: 8px; }
+.shelf-count { color: #dec4a4; font-size: .72em; white-space: nowrap; }
+
+.shelf-row { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 6px 5px; padding: 5px 5px 14px; }
+.shelf-row .card {
+  min-width: 0; position: relative; z-index: 1;
+  background: #f2e8d8; border: 4px solid #b89f82; border-bottom-width: 6px; border-radius: 2px;
+  box-shadow: 0 5px 0 #5c4938, 0 9px 12px rgba(0,0,0,.4);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease;
+  will-change: transform;
+}
+.shelf-row .card:hover {
+  z-index: 8; transform: scale(1.38) rotateY(-4deg) rotateZ(-1deg); transform-origin: center top;
+  box-shadow: 0 17px 0 #180f0a, 0 22px 26px rgba(0,0,0,.55);
+}
+.shelf-row .card .poster { aspect-ratio: 2/3; }
+.shelf-row .card .card-title { padding: 6px 6px 1px; color: #2b1d14; font-size: .74em; }
+.shelf-row .card .card-year { padding: 0 6px 6px; color: #7a4b2a; font-size: .68em; }
+.empty { color: var(--muted); }
+.detail-info, .split-detail, .split-list, .modal-card { background: rgba(38,25,19,.95); }
+.player-bar { background: linear-gradient(180deg, rgba(38,25,19,.98), rgba(20,13,10,.99)); border-top: 3px solid var(--accent); }
+
+/* Open Collector DVD / VHS Clamshell Case in Detail View */
+.detail-poster {
+  position: relative;
+  display: inline-flex;
+  padding: 10px 14px 12px 30px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #1b120e 0 20px, #322119 20px 26px, #211610 26px 100%);
+  border: 2px solid #8a6436;
+  box-shadow: 0 18px 36px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,220,160,.2);
+  perspective: 900px;
+  overflow: visible;
+}
+.detail-poster::before {
+  content: "";
+  position: absolute;
+  left: 20px; top: 4px; bottom: 4px; width: 6px;
+  background: linear-gradient(90deg, rgba(0,0,0,.75), rgba(217,164,65,.28), rgba(0,0,0,.75));
+  border-radius: 2px;
+}
+.detail-poster::after {
+  content: "";
+  position: absolute;
+  right: -28px; top: 50%; width: 110px; height: 110px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #170f0b 0 14%, #7a5a32 15% 18%, transparent 19%),
+    conic-gradient(from 45deg, #e7d3b0, #b58c4e, #d9a441, #f3e3c3, #8c6936, #e7d3b0);
+  box-shadow: 0 6px 16px rgba(0,0,0,.65), inset 0 0 0 2px rgba(255,240,210,.3);
+  z-index: 0;
+  pointer-events: none;
+}
+.detail-poster img {
+  position: relative;
+  z-index: 2;
+  width: 220px;
+  border-radius: 3px;
+  box-shadow: -4px 6px 14px rgba(0,0,0,.65);
+  transform: rotateY(-4deg);
+}
+
+@media (max-width: 700px) {
+  .brand small { display: none; }
+  #grid { margin-inline: -18px; padding-inline: 6px; }
+  .genre-shelf { width: 100%; padding-inline: 8px; }
+  .shelf-row { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 4px 3px; }
+}

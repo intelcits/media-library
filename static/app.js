@@ -77,13 +77,14 @@ function switchTab(tab) {
   mpResumeFromMedia();
 }
 
-const VALID_THEMES = new Set(["videoclub", "cinema", "terminal", "spotlight", "pulpfiction", "default"]);
+const STORE_THEMES = new Set(["blockbuster", "walnut", "glass"]);
+const VALID_THEMES = new Set(["blockbuster", "walnut", "glass", "cinema", "terminal", "spotlight", "pulpfiction", "default"]);
 
 function applyTheme(name) {
   const link = $("themeCss");
-  const theme = VALID_THEMES.has(name) ? name : "videoclub";
+  const theme = VALID_THEMES.has(name) ? name : "blockbuster";
   document.body.dataset.theme = theme;
-  if (link) link.href = `/static/theme-${theme}.css${theme === "videoclub" ? "?v=7" : "?v=8"}`;
+  if (link) link.href = `/static/theme-${theme}.css?v=9`;
   const grid = $("grid");
   if (grid) grid.classList.remove("shelf-layout", "cinema-layout", "terminal-layout", "spotlight-layout");
   return theme;
@@ -425,7 +426,7 @@ function appendShelf(container, label, entries) {
 }
 
 function renderSingleShelf(container, cards, label) {
-  const isStoreTheme = document.body.dataset.theme === "videoclub";
+  const isStoreTheme = STORE_THEMES.has(document.body.dataset.theme);
   container.classList.toggle("shelf-layout", isStoreTheme);
   if (isStoreTheme) appendShelf(container, label, cards);
   else cards.forEach(({ card }) => container.appendChild(card));
@@ -3329,8 +3330,8 @@ if (_side) _side.addEventListener("click", () => {
 // ---------- Structural Themes (Cinema, Terminal, Spotlight) ----------
 function renderThemedCollection(grid, cards, entries) {
   grid.classList.remove("shelf-layout", "cinema-layout", "terminal-layout", "spotlight-layout");
-  const theme = document.body.dataset.theme || "videoclub";
-  if (theme === "videoclub") {
+  const theme = document.body.dataset.theme || "blockbuster";
+  if (STORE_THEMES.has(theme)) {
     if (currentCategory === "series") renderCountryShelves(grid, cards);
     else renderGenreShelves(grid, cards);
   } else if (theme === "cinema") {

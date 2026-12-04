@@ -12,7 +12,7 @@ Designed and tested for **Windows 10/11** and **Ubuntu 20.04+**.
 - **Parallel Library Scanner:** Scans configured Movie and Series folders into SQLite (WAL mode) with automatic TMDB metadata, posters, backdrops, cast, ratings, and trailer links.
 - **Native FFplay Playback:** Plays any video format (`.mkv`, `.mp4`, `.avi`, `.m4v`, `.webm`, `.ts`, etc.) via `ffplay` with live web remote controls (Play/Pause, Seek, Volume, Rewind/Forward, Resume Position, and customizable UTF-8 `.srt`/`.ass`/`.vtt` subtitles) plus an optional browser playback mode.
 - **Series & Episode Management:** Groups TV episodes by series and season, with per-series and per-episode art/metadata editing (`✎ Edit` modal with TMDB search, direct TMDB URL/ID fetch, Google Images lookup, and frame capture).
-- **6 Core UI Themes:** Retro Reel (*Videoclub*), Cinema Showcase, CRT Terminal, TV Spotlight, Pulp Fiction, and Default Dark Red, plus configurable font size/family, weather widget, mini MP3 player, and backdrop screensaver.
+- **8 Core UI Themes:** *Blockbuster Shelves*, *Walnut Library*, *Crystal Glass Shelves* (all 3 featuring smooth hover zoom, Movies grouped by genre, Series grouped by full country name, and an open DVD/Blu-Ray/VHS case detail view), *Cinema Showcase*, *CRT Terminal*, *TV Spotlight*, *Pulp Fiction*, and *Default Dark Red*, plus configurable font size/family, weather widget, mini MP3 player, and backdrop screensaver.
 
 ### 2. Streaming Hub (5 Sub-Tabs)
 1. **Streams**

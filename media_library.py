@@ -186,6 +186,8 @@ def load_config():
     for k in ("movie_dirs", "series_dirs"):
         cfg.setdefault(k, [])
     cfg.setdefault("tmdb_session_id", "")
+    if cfg.get("theme") == "videoclub":
+        cfg["theme"] = "blockbuster"
     sp_defaults = dict(DEFAULT_CONFIG["stream_providers"])
     sp_user = cfg.get("stream_providers") if isinstance(cfg.get("stream_providers"), dict) else {}
     sp_defaults.update({k: v for k, v in sp_user.items() if v})
