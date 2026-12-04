@@ -11,7 +11,7 @@
 <header class="topbar">
   <div class="top-identity has-banner">
     <img class="identity-banner" src="/static/img/Pulp-Media-Library.jpg" alt="" />
-    <div class="brand">ML v66</div>
+    <div class="brand">ML v1.0.0</div>
     <span id="mediaCounter" class="media-counter" data-active="movies"><span class="counter-item counter-movies">Movies: 0</span><span class="counter-separator"> · </span><span class="counter-item counter-series">Series: 0</span></span>
   </div>
   <nav class="source-console" aria-label="Media source selector" role="radiogroup">
@@ -161,78 +161,254 @@
 
   <!-- Streaming view -->
   <section id="streamingView" class="hidden">
-    <div class="streaming-layout">
-      <div class="stream-col">
-        <div class="streaming-search">
-          <input id="streamQuery" type="search" placeholder="Search movie or TV show..." />
-          <button id="streamSearchBtn" class="btn primary">Search</button>
+    <div class="annunciator-grid stream-subtabs" role="tablist" aria-label="Streaming sections">
+      <button type="button" class="annunciator amber is-on stream-subtab is-active" data-stream-tab="discover" role="tab" aria-selected="true">Streams</button>
+      <button type="button" class="annunciator red stream-subtab" data-stream-tab="p2p" role="tab" aria-selected="false">P2P &amp; Torrents</button>
+      <button type="button" class="annunciator cyan stream-subtab" data-stream-tab="iptv" role="tab" aria-selected="false">IPTV</button>
+      <button type="button" class="annunciator blue stream-subtab" data-stream-tab="tmdb" role="tab" aria-selected="false">TMDB Lists</button>
+      <button type="button" class="annunciator green stream-subtab" data-stream-tab="sites" role="tab" aria-selected="false">FMHY &amp; Recommended Sites</button>
+    </div>
+
+    <div id="streamTabDiscover" class="stream-tab-panel">
+      <div class="streaming-layout">
+        <div class="stream-col">
+          <div class="streaming-search">
+            <input id="streamQuery" type="search" placeholder="Search movie, TV show, or e.g. Breaking Bad S02E01..." />
+            <select id="streamSearchType" title="Media type">
+              <option value="all">All</option>
+              <option value="movies">Movies</option>
+              <option value="tv">TV Shows</option>
+            </select>
+            <input id="streamSeasonInput" type="number" min="1" placeholder="S" title="Season (optional)" class="stream-num-input" />
+            <input id="streamEpisodeInput" type="number" min="1" placeholder="E" title="Episode (optional)" class="stream-num-input" />
+            <select id="streamProvider" title="Embed provider">
+              <option value="vidsrc.to">vidsrc.to</option>
+              <option value="vidsrc.sh">vidsrc.sh</option>
+              <option value="yapgrid.com">yapgrid.com</option>
+              <option value="vidlink.pro">vidlink.pro</option>
+              <option value="embedwave.cc">embedwave.cc</option>
+              <option value="autoembed.co">autoembed.co</option>
+              <option value="2embed.cc">2embed.cc</option>
+            </select>
+            <label class="stream-safe-toggle" title="Block popups, popunders, and top-level redirects using a sandboxed iframe">
+              <input id="streamSafeMode" type="checkbox" />
+              <span>Safe Sandbox</span>
+            </label>
+            <button id="streamSearchBtn" class="btn primary">Search</button>
+          </div>
+          <div id="streamProgress" class="stream-progress">
+            <div class="spinner"></div>
+            <span>Searching streaming sources…</span>
+          </div>
+          <div id="streamPlayer" class="stream-player hidden"></div>
+          <div id="tvExplorer" class="tv-explorer hidden"></div>
+          <div id="streamResultsWrap" class="hidden">
+            <h3>Search Results</h3>
+            <div id="streamResults" class="stream-results"></div>
+          </div>
+
+          <div class="vidsrc-latest-section">
+            <div class="vidsrc-latest-header">
+              <div class="vidsrc-latest-tabs">
+                <h3>Latest Releases</h3>
+                <button class="btn small vidsrc-kind-btn is-active" data-vidsrc-kind="movies">Latest Movies</button>
+                <button class="btn small vidsrc-kind-btn" data-vidsrc-kind="tvshows">Latest TV Shows</button>
+                <button class="btn small vidsrc-kind-btn" data-vidsrc-kind="episodes">Latest Episodes</button>
+              </div>
+              <div class="vidsrc-latest-controls">
+                <button id="vidsrcPrevPage" class="btn small">◀ Prev</button>
+                <span id="vidsrcPageLabel" class="list-count">Page 1</span>
+                <button id="vidsrcNextPage" class="btn small">Next ▶</button>
+                <button id="vidsrcRefreshBtn" class="btn small">Refresh</button>
+              </div>
+            </div>
+            <div id="vidsrcLatestProgress" class="stream-progress">
+              <div class="spinner"></div>
+              <span>Loading latest releases from VidSrc…</span>
+            </div>
+            <div id="vidsrcLatestResults" class="stream-results"></div>
+          </div>
+
+          <h3>My Wishlist</h3>
+          <div id="wishlistResults" class="stream-results"></div>
         </div>
-        <div id="streamProgress" class="stream-progress">
-          <div class="spinner"></div>
-          <span>Searching streaming sites…</span>
-        </div>
-        <div id="streamPlayer" class="stream-player hidden"></div>
-        <h3>Search Results</h3>
-        <div id="streamResults" class="stream-results"></div>
-        <h3>My Wishlist</h3>
-        <div id="wishlistResults" class="stream-results"></div>
       </div>
     </div>
-    <div class="streaming-lists">
-      <div class="list-toolbar">
-        <select id="tmdbListSelect" class="btn">
-          <option value="watchlist">Watchlist</option>
-          <option value="argentina">Argentina movies list</option>
-          <option value="international">International movies list</option>
-          <option value="series">Series & TV Shows</option>
-        </select>
-        <span id="tmdbListCount" class="list-count"></span>
-        <button id="tmdbSyncBtn" class="btn primary small">Update lists</button>
-        <select id="tmdbSort">
-          <option value="title_asc">Title A→Z</option>
-          <option value="title_desc">Title Z→A</option>
-          <option value="year_asc">Year ↑</option>
-          <option value="year_desc">Year ↓</option>
-        </select>
-        <select id="tmdbGenre"><option value="">All genres</option></select>
-        <select id="tmdbCountry"><option value="">All countries</option></select>
-        <select id="tmdbDirector"><option value="">All directors</option></select>
-        <select id="tmdbActor"><option value="">All actors</option></select>
-        <select id="tmdbYear"><option value="">All years</option></select>
-        <input id="tmdbListFilter" type="search" placeholder="Search..." class="btn" />
-        <button id="tmdbListClear" class="btn small">Clear</button>
-        <button id="tmdbListSideToggle" class="btn small">Split: Left/Right</button>
-      </div>
-      <div class="split-view stream-split">
-        <div id="streamList" class="split-list"></div>
-        <div id="streamDetail" class="split-detail"></div>
+
+    <div id="streamTabP2p" class="stream-tab-panel hidden">
+      <div class="streaming-layout">
+        <div class="stream-col">
+          <div class="streaming-search">
+            <input id="p2pQuery" type="search" placeholder="Search P2P / Torrents: movie, TV show, or e.g. Breaking Bad S02E01..." />
+            <select id="p2pSearchType" title="Media type">
+              <option value="all">All</option>
+              <option value="movies">Movies</option>
+              <option value="tv">TV Shows</option>
+            </select>
+            <input id="p2pSeasonInput" type="number" min="1" placeholder="S" title="Season (optional)" class="stream-num-input" />
+            <input id="p2pEpisodeInput" type="number" min="1" placeholder="E" title="Episode (optional)" class="stream-num-input" />
+            <select id="p2pAddonSelect" title="P2P Addon source">
+              <option value="all">Torrentio + MediaFusion + YTS</option>
+              <option value="torrentio">Torrentio</option>
+              <option value="mediafusion">MediaFusion</option>
+              <option value="yts">YTS (Movies)</option>
+            </select>
+            <select id="p2pPlayerMode" title="Preferred P2P player">
+              <option value="ffplay">Player: ffplay (All formats)</option>
+              <option value="browser">Player: Browser (H.264)</option>
+            </select>
+            <button id="p2pSearchBtn" class="btn primary">Search P2P</button>
+          </div>
+          <div id="p2pProgress" class="stream-progress">
+            <div class="spinner"></div>
+            <span>Searching titles &amp; torrents…</span>
+          </div>
+          <div id="p2pPlayer" class="stream-player hidden"></div>
+          <div id="p2pStreamsPanel" class="tv-explorer hidden"></div>
+          <div id="p2pTvExplorer" class="tv-explorer hidden"></div>
+          <div id="p2pResultsWrap" class="hidden">
+            <h3>Search Results (Select to Find Torrents / Magnets)</h3>
+            <div id="p2pResults" class="stream-results"></div>
+          </div>
+
+          <div class="vidsrc-latest-section">
+            <div class="vidsrc-latest-header">
+              <div class="vidsrc-latest-tabs">
+                <h3>Latest Torrents (Cinemeta / EZTV)</h3>
+                <button class="btn small p2p-kind-btn is-active" data-p2p-kind="movies">Top Movies</button>
+                <button class="btn small p2p-kind-btn" data-p2p-kind="tvshows">Top TV Shows</button>
+                <button class="btn small p2p-kind-btn" data-p2p-kind="episodes">Latest Episodes (EZTV)</button>
+              </div>
+              <div class="vidsrc-latest-controls">
+                <button id="p2pPrevPage" class="btn small">◀ Prev</button>
+                <span id="p2pPageLabel" class="list-count">Page 1</span>
+                <button id="p2pNextPage" class="btn small">Next ▶</button>
+                <button id="p2pRefreshBtn" class="btn small">Refresh</button>
+              </div>
+            </div>
+            <div id="p2pLatestProgress" class="stream-progress">
+              <div class="spinner"></div>
+              <span>Loading latest releases…</span>
+            </div>
+            <div id="p2pLatestResults" class="stream-results"></div>
+          </div>
+
+          <h3>My P2P Wishlist</h3>
+          <div id="p2pWishlistResults" class="stream-results"></div>
+
+          <div id="p2pCacheSection" class="tv-explorer">
+            <div class="tv-explorer-head">
+              <div>
+                <h4>P2P Cache, Sharing &amp; Subtitles</h4>
+                <p id="p2pCacheSummary" class="muted">Checking disk usage…</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn small" id="p2pCacheRefreshBtn">Refresh</button>
+                <button type="button" class="btn small" id="p2pCleanSubsBtn">Clean Subtitles</button>
+                <button type="button" class="btn small" id="p2pCleanStoppedBtn">Clean Inactive Files</button>
+                <button type="button" class="btn small danger" id="p2pCleanAllBtn">Stop All &amp; Clean All</button>
+              </div>
+            </div>
+            <div id="p2pCacheList" class="tv-episodes-list" style="margin-top:8px;"></div>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="stream-sites-columns">
-      <section class="stream-sites">
-        <div class="stream-sites-heading">
-          <div>
-            <h3>FMHY Streaming Sites</h3>
-            <p>Lista actualizada desde la wiki de FMHY.</p>
+
+    <div id="streamTabIptv" class="stream-tab-panel hidden">
+      <div class="streaming-layout">
+        <div class="stream-col">
+          <div class="list-toolbar iptv-toolbar">
+            <select id="iptvSourceSelect" title="IPTV Source">
+              <option value="freetv">Free-TV/IPTV (Curated)</option>
+              <option value="iptvorg_country">iptv-org · By Country</option>
+              <option value="iptvorg_cat">iptv-org · By Category</option>
+              <option value="iptvorg_lang">iptv-org · By Language</option>
+              <option value="iptvorg_sfw">iptv-org · All SFW</option>
+              <option value="custom">Custom M3U8 Playlists</option>
+            </select>
+            <select id="iptvParamSelect" title="Country / Category / Language"></select>
+            <select id="iptvGroupFilter"><option value="">All groups</option></select>
+            <input id="iptvSearchFilter" type="search" placeholder="Filter channels..." class="btn" />
+            <span id="iptvCount" class="list-count"></span>
+            <button id="iptvRefreshBtn" class="btn small">Refresh</button>
           </div>
-          <button id="refreshStreamSites" class="btn small">Actualizar</button>
-        </div>
-        <div id="streamSites"></div>
-      </section>
-      <section class="stream-sites stream-custom-sites">
-        <div class="stream-sites-heading">
-          <div>
-            <h3>Recommended Sites</h3>
-            <p>Sitios recomendados.</p>
+          <form id="iptvCustomForm" class="custom-site-form iptv-custom-form hidden">
+            <input id="iptvCustomName" type="text" placeholder="Playlist name, e.g. Argentina TV" required />
+            <input id="iptvCustomUrl" type="url" placeholder="https://example.com/playlist.m3u8" required />
+            <button class="btn primary small" type="submit">Add Playlist</button>
+            <button id="iptvCustomRemoveBtn" type="button" class="btn small hidden">Remove Selected</button>
+          </form>
+          <div id="iptvProgress" class="stream-progress">
+            <div class="spinner"></div>
+            <span>Loading IPTV playlist…</span>
           </div>
+          <div id="iptvPlayer" class="stream-player hidden"></div>
+          <div id="iptvChannelsGrid" class="iptv-grid"></div>
         </div>
-        <form id="customSiteForm" class="custom-site-form">
-          <input id="customSiteName" type="text" placeholder="Nombre, por ejemplo YIFI" required />
-          <input id="customSiteUrl" type="url" placeholder="https://ejemplo.com" required />
-          <button class="btn primary small" type="submit">Agregar</button>
-        </form>
-        <div id="customStreamSites"></div>
-      </section>
+      </div>
+    </div>
+
+    <div id="streamTabTmdb" class="stream-tab-panel hidden">
+      <div class="streaming-lists">
+        <div class="list-toolbar">
+          <select id="tmdbListSelect" class="btn">
+            <option value="watchlist">Watchlist</option>
+            <option value="argentina">Argentina movies list</option>
+            <option value="international">International movies list</option>
+            <option value="series">Series &amp; TV Shows</option>
+          </select>
+          <span id="tmdbListCount" class="list-count"></span>
+          <button id="tmdbSyncBtn" class="btn primary small">Update lists</button>
+          <select id="tmdbSort">
+            <option value="title_asc">Title A→Z</option>
+            <option value="title_desc">Title Z→A</option>
+            <option value="year_asc">Year ↑</option>
+            <option value="year_desc">Year ↓</option>
+          </select>
+          <select id="tmdbGenre"><option value="">All genres</option></select>
+          <select id="tmdbCountry"><option value="">All countries</option></select>
+          <select id="tmdbDirector"><option value="">All directors</option></select>
+          <select id="tmdbActor"><option value="">All actors</option></select>
+          <select id="tmdbYear"><option value="">All years</option></select>
+          <input id="tmdbListFilter" type="search" placeholder="Search..." class="btn" />
+          <button id="tmdbListClear" class="btn small">Clear</button>
+          <button id="tmdbListSideToggle" class="btn small">Split: Left/Right</button>
+        </div>
+        <div class="split-view stream-split">
+          <div id="streamList" class="split-list"></div>
+          <div id="streamDetail" class="split-detail"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="streamTabSites" class="stream-tab-panel hidden">
+      <div class="stream-sites-columns">
+        <section class="stream-sites">
+          <div class="stream-sites-heading">
+            <div>
+              <h3>FMHY Streaming Sites</h3>
+              <p>Updated list from the FMHY wiki.</p>
+            </div>
+            <button id="refreshStreamSites" class="btn small">Refresh</button>
+          </div>
+          <div id="streamSites"></div>
+        </section>
+        <section class="stream-sites stream-custom-sites">
+          <div class="stream-sites-heading">
+            <div>
+              <h3>Recommended Sites</h3>
+              <p>Custom recommended streaming sites.</p>
+            </div>
+          </div>
+          <form id="customSiteForm" class="custom-site-form">
+            <input id="customSiteName" type="text" placeholder="Name, e.g. YIFI" required />
+            <input id="customSiteUrl" type="url" placeholder="https://example.com" required />
+            <button class="btn primary small" type="submit">Add</button>
+          </form>
+          <div id="customStreamSites"></div>
+        </section>
+      </div>
     </div>
   </section>
 </main>
@@ -320,9 +496,6 @@
             </label>
           </div>
         </div>
-      </div>
-
-      <div class="settings-col">
         <div class="settings-section">
           <h3>Server &amp; Playback</h3>
           <div class="settings-row-3">
@@ -330,15 +503,6 @@
             <label>Port <input id="sPort" type="number" /></label>
             <label>Skip (s) <input id="sSkip" type="number" /></label>
           </div>
-        </div>
-        <div class="settings-section">
-          <h3>TMDB</h3>
-          <label>TMDB API Key
-            <input id="sTmdbKey" type="text" placeholder="paste your TMDB v3 API key" />
-          </label>
-          <label>TMDB Session ID (optional, for watchlist)
-            <input id="sTmdbSession" type="text" placeholder="paste your TMDB session id" />
-          </label>
         </div>
         <div class="settings-section">
           <h3>Music &amp; Screensaver</h3>
@@ -349,6 +513,33 @@
             <label>Screensaver (min)
               <input id="sScreensaver" type="number" min="1" max="60" value="5" />
             </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-col">
+        <div class="settings-section">
+          <h3>TMDB</h3>
+          <label>TMDB API Key
+            <input id="sTmdbKey" type="text" placeholder="paste your TMDB v3 API key" />
+          </label>
+          <label>TMDB Session ID (optional, for watchlist)
+            <input id="sTmdbSession" type="text" placeholder="paste your TMDB session id" />
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Streaming Providers (Base URLs)</h3>
+          <div class="settings-row-2">
+            <label>VidSrc.to <input id="spVidsrcTo" type="url" placeholder="https://vidsrc.to" /></label>
+            <label>VidSrc.sh <input id="spVidsrcSh" type="url" placeholder="https://vidsrc.sh" /></label>
+            <label>YapGrid <input id="spYapgrid" type="url" placeholder="https://yapgrid.com" /></label>
+            <label>VidLink <input id="spVidlink" type="url" placeholder="https://vidlink.pro" /></label>
+            <label>EmbedWave <input id="spEmbedwave" type="url" placeholder="https://embedwave.cc" /></label>
+            <label>AutoEmbed <input id="spAutoembed" type="url" placeholder="https://autoembed.co" /></label>
+            <label>2Embed <input id="spTwoembed" type="url" placeholder="https://www.2embed.cc" /></label>
+            <label>Torrentio (P2P) <input id="spTorrentio" type="url" placeholder="https://torrentio.strem.fun" /></label>
+            <label>MediaFusion (P2P) <input id="spMediafusion" type="url" placeholder="https://mediafusion.elfhosted.com" /></label>
+            <label>YTS (P2P Movies) <input id="spYts" type="url" placeholder="https://ww9.yts-official.to" /></label>
           </div>
         </div>
       </div>
@@ -438,6 +629,7 @@
 
 <div id="screensaver" class="screensaver hidden"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
