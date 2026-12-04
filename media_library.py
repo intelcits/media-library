@@ -2103,6 +2103,19 @@ def fetch_tmdb_tv_details(tmdb_id, season=None):
     if not key or not HAS_REQUESTS:
         return {"error": "TMDB API key not configured"}
     tid = str(tmdb_id or "").strip()
+    if tid.lower().startswith("tt"):
+        try:
+            rf = requests.get(
+                f"https://api.themoviedb.org/3/find/{tid}",
+                params={"api_key": key, "external_source": "imdb_id"},
+                timeout=10,
+            )
+            if rf.status_code == 200:
+                tv_res = rf.json().get("tv_results") or []
+                if tv_res and tv_res[0].get("id"):
+                    tid = str(tv_res[0]["id"])
+        except Exception:
+            pass
     if not tid.isdigit():
         return {"error": "Invalid TMDB TV ID"}
 
@@ -2201,6 +2214,18 @@ def resolve_imdb_id(media_type, tmdb_id):
     return None
 
 
+def _detect_stream_quality(name, title):
+    """Classify torrent quality into 4k, 1080p, 720p, or sd."""
+    txt = f"{name or ''} {title or ''}".lower()
+    if re.search(r"\b(2160p|4k|uhd)\b", txt):
+        return "4k"
+    if re.search(r"\b1080p\b", txt):
+        return "1080p"
+    if re.search(r"\b720p\b", txt):
+        return "720p"
+    return "sd"
+
+
 def _fetch_yts_streams(base_url, title="", year="", imdb_id=None):
     """Fetch YTS movie magnet streams via JSON v2 API or yts-official HTML fallback."""
     base = (base_url or "https://ww9.yts-official.to").strip().rstrip("/")
@@ -2236,6 +2261,7 @@ def _fetch_yts_streams(base_url, title="", year="", imdb_id=None):
                         "provider": "YTS",
                         "name": f"YTS\n{qual} {ttype}".strip(),
                         "title": f"{mtitle} [{qual}] {ttype} · 💾 {size}" + (f" · 👤 {seeds}" if seeds is not None else ""),
+                        "quality": _detect_stream_quality(qual, mtitle),
                         "infoHash": ih,
                         "magnet": magnet,
                         "direct_url": tor.get("url") or None,
@@ -2297,6 +2323,7 @@ def _fetch_yts_streams(base_url, title="", year="", imdb_id=None):
                 "provider": "YTS",
                 "name": f"YTS\n{qual}",
                 "title": dn_text,
+                "quality": _detect_stream_quality(qual, dn_text),
                 "infoHash": ih,
                 "magnet": mag,
                 "direct_url": None,
@@ -2367,6 +2394,7 @@ def fetch_p2p_streams(media_type="movie", tmdb_id=None, imdb_id=None, season=Non
                     "provider": label,
                     "name": name_raw,
                     "title": title_raw,
+                    "quality": _detect_stream_quality(name_raw, title_raw),
                     "infoHash": info_hash or None,
                     "magnet": magnet,
                     "direct_url": direct_url or None,
@@ -2460,8 +2488,87 @@ def fetch_p2p_latest(kind="movies", page=1, force=False):
     return payload
 
 
+def _srt_to_vtt(srt_text):
+    """Convert SRT subtitle text to WebVTT format."""
+    body = (srt_text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
+    body = re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", body)
+    return "WEBVTT\n\n" + body
+
+
+def fetch_p2p_subtitles(imdb_id, media_type="movie", season=None, episode=None, sid="sub"):
+    """Fetch Spanish (Latin American preferred) or fallback English subtitles from OpenSubtitles v3."""
+    if not HAS_REQUESTS or not imdb_id or not str(imdb_id).startswith("tt"):
+        return None
+    mtype = "series" if media_type in ("tv", "series") else "movie"
+    if mtype == "series":
+        s_num = int(season) if str(season or "").isdigit() else 1
+        e_num = int(episode) if str(episode or "").isdigit() else 1
+        url = f"https://opensubtitles-v3.strem.io/subtitles/series/{imdb_id}:{s_num}:{e_num}.json"
+    else:
+        url = f"https://opensubtitles-v3.strem.io/subtitles/movie/{imdb_id}.json"
+
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+        if r.status_code != 200:
+            return None
+        subs = r.json().get("subtitles") or []
+    except Exception:
+        return None
+
+    lat_re = re.compile(r"\b(latino|latin|es-la|es-419|mx|mex|arg|argentina)\b", re.I)
+    latin_spa = []
+    any_spa = []
+    any_eng = []
+    for s in subs:
+        lang = (s.get("lang") or "").lower()
+        fn = f"{s.get('subtitleFileName') or ''} {s.get('movieReleaseName') or ''}"
+        if lang in ("spl", "es-419", "lat") or (lang == "spa" and lat_re.search(fn)):
+            latin_spa.append(s)
+        elif lang == "spa":
+            any_spa.append(s)
+        elif lang == "eng":
+            any_eng.append(s)
+
+    chosen = None
+    label = ""
+    lang_code = ""
+    if latin_spa:
+        chosen = latin_spa[0]
+        label = "Spanish (Latin)"
+        lang_code = "es"
+    elif any_spa:
+        chosen = any_spa[0]
+        label = "Spanish"
+        lang_code = "es"
+    elif any_eng:
+        chosen = any_eng[0]
+        label = "English (fallback)"
+        lang_code = "en"
+    if not chosen or not chosen.get("url"):
+        return None
+
+    try:
+        sr = requests.get(chosen["url"], headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+        if sr.status_code != 200 or not sr.text.strip():
+            return None
+        P2P_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        srt_path = P2P_CACHE_DIR / f"{sid}_{lang_code}.srt"
+        vtt_path = P2P_CACHE_DIR / f"{sid}_{lang_code}.vtt"
+        srt_path.write_text(sr.text, encoding="utf-8", errors="replace")
+        vtt_path.write_text(_srt_to_vtt(sr.text), encoding="utf-8", errors="replace")
+        return {
+            "srt_path": str(srt_path),
+            "vtt_path": str(vtt_path),
+            "label": label,
+            "lang": lang_code,
+            "filename": chosen.get("subtitleFileName") or f"{lang_code}.srt",
+        }
+    except Exception:
+        return None
+
+
 class P2PStreamManager:
-    """Sequential libtorrent downloader + HTTP Range streamer for on-the-fly playback."""
+    """Sequential libtorrent downloader + HTTP Range streamer + ffplay/subtitles controller."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -2479,6 +2586,7 @@ class P2PStreamManager:
                 "enable_lsd": True,
                 "enable_upnp": True,
                 "enable_natpmp": True,
+                "dht_bootstrap_nodes": "router.bittorrent.com:6881,router.utorrent.com:6881,dht.transmissionbt.com:6881",
             }
             try:
                 self.session = lt.session(settings)
@@ -2486,7 +2594,7 @@ class P2PStreamManager:
                 self.session = lt.session()
         return self.session
 
-    def start_stream(self, magnet):
+    def start_stream(self, magnet, imdb_id="", media_type="movie", season=None, episode=None):
         if not HAS_LIBTORRENT:
             return {"error": "libtorrent is not installed. On Ubuntu: sudo apt install python3-libtorrent | On Windows: pip install libtorrent"}
         if not magnet or not magnet.startswith("magnet:"):
@@ -2494,7 +2602,6 @@ class P2PStreamManager:
 
         with self.lock:
             ses = self._ensure_session()
-            # Reuse if already active
             for sid, info in self.streams.items():
                 if info["magnet"] == magnet and info["handle"].is_valid():
                     return self._stream_summary(sid, info)
@@ -2505,7 +2612,6 @@ class P2PStreamManager:
             handle = ses.add_torrent(params)
             handle.set_sequential_download(True)
 
-        # Wait up to 25s for metadata
         deadline = time.time() + 25.0
         while not handle.has_metadata():
             if time.time() > deadline:
@@ -2533,7 +2639,6 @@ class P2PStreamManager:
                     best_idx = idx
                     best_size = files.file_size(idx)
 
-        # Prioritize only the selected video file, plus first & last pieces
         priorities = [0] * files.num_files()
         priorities[best_idx] = 4
         handle.prioritize_files(priorities)
@@ -2545,11 +2650,19 @@ class P2PStreamManager:
         last_piece = (file_offset + max(0, file_size - 1)) // piece_len
         for p in range(first_piece, min(first_piece + 6, last_piece + 1)):
             handle.piece_priority(p, 7)
-            handle.set_piece_deadline(p, 0)
+            handle.set_piece_deadline(p, (p - first_piece) * 150)
         for p in range(max(first_piece, last_piece - 2), last_piece + 1):
             handle.piece_priority(p, 7)
 
         sid = uuid.uuid4().hex[:12]
+        # Fetch Spanish (or fallback English) subtitles automatically
+        sub_info = fetch_p2p_subtitles(imdb_id, media_type, season, episode, sid) if imdb_id else None
+
+        # Wait briefly (up to 8s) for first piece so playback starts smoothly on partial download
+        buf_deadline = time.time() + 8.0
+        while not handle.have_piece(first_piece) and time.time() < buf_deadline:
+            time.sleep(0.2)
+
         rel_path = files.file_path(best_idx)
         entry = {
             "id": sid,
@@ -2562,13 +2675,26 @@ class P2PStreamManager:
             "file_size": file_size,
             "piece_len": piece_len,
             "last_piece": last_piece,
+            "sub": sub_info,
+            "ff_proc": None,
+            "ff_paused": False,
+            "ff_pos": 0.0,
+            "ff_start": 0.0,
+            "ff_title": Path(rel_path).name,
         }
         with self.lock:
             self.streams[sid] = entry
         return self._stream_summary(sid, entry)
 
+    def _ff_pos(self, info):
+        if info["ff_proc"] and info["ff_proc"].poll() is None and not info["ff_paused"]:
+            return info["ff_pos"] + max(0.0, time.monotonic() - info["ff_start"])
+        return info["ff_pos"]
+
     def _stream_summary(self, sid, info):
         st = info["handle"].status()
+        ff_running = bool(info["ff_proc"] and info["ff_proc"].poll() is None)
+        sub = info.get("sub")
         return {
             "ok": True,
             "stream_id": sid,
@@ -2577,8 +2703,98 @@ class P2PStreamManager:
             "progress": round(st.progress * 100, 1),
             "download_kbps": round(st.download_rate / 1024, 1),
             "peers": st.num_peers,
+            "seeds": st.num_seeds,
             "stream_url": f"/api/streaming/p2p/stream?id={sid}",
+            "sub_label": sub["label"] if sub else None,
+            "sub_lang": sub["lang"] if sub else None,
+            "sub_vtt_url": f"/api/streaming/p2p/sub?id={sid}" if sub else None,
+            "ffplay_playing": ff_running or info["ff_paused"],
+            "ffplay_paused": info["ff_paused"],
+            "ffplay_pos": round(self._ff_pos(info), 1),
         }
+
+    def ffplay_action(self, sid, action, pos=None, title=""):
+        with self.lock:
+            info = self.streams.get(sid)
+        if not info or not info["handle"].is_valid():
+            return {"error": "Stream not found"}
+        if title:
+            info["ff_title"] = title
+        host = CFG.get("host") or "127.0.0.1"
+        port = int(CFG.get("port") or 8765)
+        url = f"http://{host}:{port}/api/streaming/p2p/stream?id={sid}"
+
+        def _kill_ff():
+            p = info.get("ff_proc")
+            if p and p.poll() is None:
+                try:
+                    p.terminate()
+                    p.wait(timeout=2)
+                except Exception:
+                    try:
+                        p.kill()
+                    except Exception:
+                        pass
+            info["ff_proc"] = None
+
+        def _spawn_ff(start_sec):
+            _kill_ff()
+            cmd = [
+                tool_path("ffplay"),
+                "-window_title", str(info["ff_title"] or info["filename"]),
+                "-autoexit",
+                "-ss", f"{max(0.0, float(start_sec)):.2f}",
+                "-volume", str(int(CFG.get("volume") or 80)),
+            ]
+            sub = info.get("sub")
+            if sub and sub.get("srt_path"):
+                esc = escape_sub_path(sub["srt_path"])
+                sub_size = int(CFG.get("sub_size") or 28)
+                sub_color = ass_color(CFG.get("sub_color") or "#ffffff")
+                cmd += ["-vf", f"subtitles='{esc}':force_style='FontSize={sub_size},PrimaryColour={sub_color},OutlineColour=&H00000000,BorderStyle=1,Outline=2'"]
+            cmd.append(url)
+            try:
+                info["ff_proc"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+                info["ff_pos"] = max(0.0, float(start_sec))
+                info["ff_start"] = time.monotonic()
+                info["ff_paused"] = False
+                threading.Thread(target=_focus_ffplay, daemon=True).start()
+            except FileNotFoundError:
+                return {"error": "ffplay not found. Check ffplay_path in Settings."}
+            return None
+
+        if action == "play":
+            err = _spawn_ff(pos if pos is not None else info["ff_pos"])
+            if err:
+                return err
+        elif action == "pause":
+            if info["ff_proc"] and info["ff_proc"].poll() is None and not info["ff_paused"]:
+                info["ff_pos"] = self._ff_pos(info)
+                _kill_ff()
+                info["ff_paused"] = True
+        elif action == "resume":
+            if info["ff_paused"] or not (info["ff_proc"] and info["ff_proc"].poll() is None):
+                err = _spawn_ff(info["ff_pos"])
+                if err:
+                    return err
+        elif action == "seek":
+            target = float(pos) if pos is not None else 0.0
+            err = _spawn_ff(max(0.0, target))
+            if err:
+                return err
+        elif action == "stop":
+            _kill_ff()
+            info["ff_paused"] = False
+            info["ff_pos"] = 0.0
+        return self._stream_summary(sid, info)
+
+    def get_sub_vtt(self, sid):
+        with self.lock:
+            info = self.streams.get(sid)
+        if not info or not info.get("sub"):
+            return None
+        p = Path(info["sub"]["vtt_path"])
+        return p.read_text(encoding="utf-8", errors="replace") if p.exists() else None
 
     def status(self, sid):
         with self.lock:
@@ -2590,6 +2806,13 @@ class P2PStreamManager:
     def stop_stream(self, sid):
         with self.lock:
             info = self.streams.pop(sid, None)
+        if info:
+            p = info.get("ff_proc")
+            if p and p.poll() is None:
+                try:
+                    p.terminate()
+                except Exception:
+                    pass
         if info and self.session:
             try:
                 self.session.remove_torrent(info["handle"])
@@ -3673,6 +3896,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             sid = (qs.get("id", [""])[0] or "").strip()
             self._json(P2P_MANAGER.status(sid))
             return
+        if path == "/api/streaming/p2p/sub":
+            sid = (qs.get("id", [""])[0] or "").strip()
+            vtt = P2P_MANAGER.get_sub_vtt(sid)
+            if vtt is None:
+                self.send_error(404, "Subtitle not found")
+                return
+            raw = vtt.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/vtt; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
         if path == "/api/iptv/channels":
             source = (qs.get("source", ["freetv"])[0] or "freetv").strip().lower()
             param = urllib.parse.unquote(qs.get("param", [""])[0] or "").strip()
@@ -4080,8 +4316,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(do_volume(data.get("volume", CFG.get("volume", 80))))
             return
         if path == "/api/streaming/favorite":
-            add_favorite(data.get("tmdb_id"), data.get("title"), data.get("year"), data.get("poster"), data.get("media_type", "movie"))
-            self._json({"ok": True})
+            tid = data.get("tmdb_id")
+            mtype = data.get("media_type", "movie")
+            imdb_id = str(data.get("imdb_id") or "").strip()
+            if (not tid or str(tid).lower().startswith("tt")) and imdb_id or (isinstance(tid, str) and tid.lower().startswith("tt")):
+                lookup_id = imdb_id or str(tid)
+                key = (CFG.get("tmdb_api_key") or "").strip()
+                if key and HAS_REQUESTS and lookup_id.lower().startswith("tt"):
+                    try:
+                        rf = requests.get(f"https://api.themoviedb.org/3/find/{lookup_id}", params={"api_key": key, "external_source": "imdb_id"}, timeout=10)
+                        if rf.status_code == 200:
+                            fj = rf.json()
+                            arr = fj.get("tv_results") if mtype == "tv" else fj.get("movie_results")
+                            if arr and arr[0].get("id"):
+                                tid = arr[0]["id"]
+                    except Exception:
+                        pass
+            add_favorite(tid, data.get("title"), data.get("year"), data.get("poster"), mtype)
+            self._json({"ok": True, "tmdb_id": tid})
             return
         if path == "/api/streaming/unfavorite":
             remove_favorite(data.get("tmdb_id"), data.get("media_type", "movie"))
@@ -4106,7 +4358,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
         if path == "/api/streaming/p2p/start":
             magnet = str(data.get("magnet") or "").strip()
-            self._json(P2P_MANAGER.start_stream(magnet))
+            imdb_id = str(data.get("imdb_id") or "").strip()
+            mtype = str(data.get("type") or "movie").strip().lower()
+            season = data.get("season")
+            episode = data.get("episode")
+            self._json(P2P_MANAGER.start_stream(magnet, imdb_id=imdb_id, media_type=mtype, season=season, episode=episode))
             return
         if path == "/api/streaming/p2p/stop":
             sid = str(data.get("id") or "").strip()
@@ -4115,18 +4371,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/api/streaming/p2p/play_ffplay":
             magnet = str(data.get("magnet") or "").strip()
             title = str(data.get("title") or "P2P Stream").strip()
-            res = P2P_MANAGER.start_stream(magnet)
+            imdb_id = str(data.get("imdb_id") or "").strip()
+            mtype = str(data.get("type") or "movie").strip().lower()
+            season = data.get("season")
+            episode = data.get("episode")
+            res = P2P_MANAGER.start_stream(magnet, imdb_id=imdb_id, media_type=mtype, season=season, episode=episode)
             if res.get("error"):
                 self._json(res)
                 return
-            host = CFG.get("host") or "127.0.0.1"
-            port = int(CFG.get("port") or 8765)
-            local_url = f"http://{host}:{port}{res['stream_url']}"
-            ff = launch_ffplay_url(local_url, title=title)
+            ff = P2P_MANAGER.ffplay_action(res["stream_id"], "play", pos=0.0, title=title)
             if ff.get("error"):
                 self._json(ff)
                 return
-            self._json(res)
+            self._json(ff)
+            return
+        if path == "/api/streaming/p2p/ffplay_control":
+            sid = str(data.get("id") or "").strip()
+            action = str(data.get("action") or "").strip().lower()
+            pos = data.get("pos")
+            title = str(data.get("title") or "").strip()
+            self._json(P2P_MANAGER.ffplay_action(sid, action, pos=pos, title=title))
             return
         if path == "/api/iptv/custom":
             action = str(data.get("action") or "add").strip().lower()

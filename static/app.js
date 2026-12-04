@@ -1930,13 +1930,13 @@ async function ensureP2pCapabilities() {
   return p2pHasLibtorrent;
 }
 
-async function startP2pPlayback(magnet, title, mode = "browser") {
+async function startP2pPlayback(magnet, title, mode = "ffplay", meta = {}) {
   const player = $("p2pPlayer");
   if (!magnet) return;
   if (_p2pPollTimer) { clearInterval(_p2pPollTimer); _p2pPollTimer = null; }
   if (player) {
     player.classList.remove("hidden");
-    player.innerHTML = `<div class="player-bar-row"><strong style="color:#fff">Buffering torrent metadata &amp; first pieces for ${escapeHtml(title)}…</strong></div>`;
+    player.innerHTML = `<div class="player-bar-row"><strong style="color:#fff">Connecting peers &amp; buffering first pieces + subtitles for ${escapeHtml(title)}…</strong></div>`;
     player.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   const endpoint = mode === "ffplay" ? "/api/streaming/p2p/play_ffplay" : "/api/streaming/p2p/start";
@@ -1945,7 +1945,14 @@ async function startP2pPlayback(magnet, title, mode = "browser") {
     res = await api(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ magnet, title }),
+      body: JSON.stringify({
+        magnet,
+        title,
+        imdb_id: meta.imdb_id || "",
+        type: meta.type || "movie",
+        season: meta.season ?? null,
+        episode: meta.episode ?? null,
+      }),
     });
   } catch (e) {
     res = { error: e.message };
@@ -1963,14 +1970,59 @@ async function startP2pPlayback(magnet, title, mode = "browser") {
   }
 
   const sid = res.stream_id;
+  let curFfPos = res.ffplay_pos || 0;
+  let curFfPaused = Boolean(res.ffplay_paused);
+
+  const renderStatsText = (st) => `${st.progress}% · ${st.download_kbps} KB/s · ${st.seeds ?? 0} seeds · ${st.peers} peers`;
+  const subBadge = res.sub_label ? `<span class="p2p-sub-pill">Subs: ${escapeHtml(res.sub_label)}</span>` : `<span class="muted" style="font-size:12px;">No subs found</span>`;
+
   if (player) {
     player.innerHTML = `
       <div class="player-bar-row">
         <strong style="color:#fff">${escapeHtml(res.filename || title)}</strong>
-        <span id="p2pStreamStats" style="color:var(--muted);margin-left:12px;">${res.progress}% · ${res.download_kbps} KB/s · ${res.peers} peers</span>
-        <button type="button" class="btn small" id="p2pStopStream" style="margin-left:auto;">⏹ Stop Torrent</button>
+        <span id="p2pStreamStats" class="p2p-stats-pill" style="margin-left:12px;">${renderStatsText(res)}</span>
+        <span style="margin-left:10px;">${subBadge}</span>
       </div>
-      ${mode === "browser" ? `<video controls autoplay playsinline src="${escapeHtml(res.stream_url)}" style="width:100%;max-height:480px;background:#000;display:block;"></video>` : ""}`;
+      ${mode === "browser" ? `<video id="p2pVideoEl" controls autoplay playsinline src="${escapeHtml(res.stream_url)}" style="width:100%;max-height:480px;background:#000;display:block;">${res.sub_vtt_url ? `<track kind="subtitles" srclang="${escapeHtml(res.sub_lang || "es")}" label="${escapeHtml(res.sub_label || "Subtitles")}" src="${escapeHtml(res.sub_vtt_url)}" default />` : ""}</video>` : ""}
+      <div class="p2p-player-controls">
+        <button type="button" class="btn small primary" id="p2pCtrlPlayPause">${mode === "ffplay" && !curFfPaused ? "⏸ Pause" : "▶ Play"}</button>
+        <button type="button" class="btn small" id="p2pCtrlBack">⏪ -30s</button>
+        <button type="button" class="btn small" id="p2pCtrlFwd">⏩ +30s</button>
+        <button type="button" class="btn small" id="p2pCtrlSwitch">${mode === "ffplay" ? "Switch to Browser" : "Switch to ffplay"}</button>
+        <button type="button" class="btn small" id="p2pStopStream" style="margin-left:auto;">⏹ Stop Torrent</button>
+      </div>`;
+
+    const videoEl = player.querySelector("#p2pVideoEl");
+    const ppBtn = player.querySelector("#p2pCtrlPlayPause");
+    if (mode === "browser" && videoEl) {
+      ppBtn.onclick = () => { if (videoEl.paused) { videoEl.play(); ppBtn.textContent = "⏸ Pause"; } else { videoEl.pause(); ppBtn.textContent = "▶ Play"; } };
+      player.querySelector("#p2pCtrlBack").onclick = () => { videoEl.currentTime = Math.max(0, (videoEl.currentTime || 0) - 30); };
+      player.querySelector("#p2pCtrlFwd").onclick = () => { videoEl.currentTime = (videoEl.currentTime || 0) + 30; };
+    } else {
+      ppBtn.onclick = async () => {
+        const act = curFfPaused ? "resume" : "pause";
+        const r = await api("/api/streaming/p2p/ffplay_control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sid, action: act }) });
+        curFfPaused = Boolean(r.ffplay_paused);
+        curFfPos = r.ffplay_pos || curFfPos;
+        ppBtn.textContent = curFfPaused ? "▶ Resume" : "⏸ Pause";
+      };
+      player.querySelector("#p2pCtrlBack").onclick = async () => {
+        const r = await api("/api/streaming/p2p/ffplay_control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sid, action: "seek", pos: Math.max(0, curFfPos - 30) }) });
+        curFfPos = r.ffplay_pos || 0;
+        curFfPaused = false;
+        ppBtn.textContent = "⏸ Pause";
+      };
+      player.querySelector("#p2pCtrlFwd").onclick = async () => {
+        const r = await api("/api/streaming/p2p/ffplay_control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sid, action: "seek", pos: curFfPos + 30 }) });
+        curFfPos = r.ffplay_pos || 0;
+        curFfPaused = false;
+        ppBtn.textContent = "⏸ Pause";
+      };
+    }
+
+    player.querySelector("#p2pCtrlSwitch").onclick = () => {
+      startP2pPlayback(magnet, title, mode === "ffplay" ? "browser" : "ffplay", meta);
+    };
     player.querySelector("#p2pStopStream").onclick = async () => {
       if (_p2pPollTimer) { clearInterval(_p2pPollTimer); _p2pPollTimer = null; }
       await api("/api/streaming/p2p/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sid }) });
@@ -1984,7 +2036,9 @@ async function startP2pPlayback(magnet, title, mode = "browser") {
       const st = await api(`/api/streaming/p2p/status?id=${encodeURIComponent(sid)}`);
       const el = $("p2pStreamStats");
       if (st.error || !el) { clearInterval(_p2pPollTimer); _p2pPollTimer = null; return; }
-      el.textContent = `${st.progress}% · ${st.download_kbps} KB/s · ${st.peers} peers`;
+      el.textContent = renderStatsText(st);
+      curFfPos = st.ffplay_pos || curFfPos;
+      curFfPaused = Boolean(st.ffplay_paused);
     } catch (e) {}
   }, 2000);
 }
@@ -2019,24 +2073,53 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
 
   const streams = data.streams || [];
   const errs = data.errors || [];
-  const titleKey = p2pTitleKey(type, tmdbId || data.imdb_id || imdbId, season, episode);
+  const resolvedImdb = data.imdb_id || imdbId || "";
+  const titleKey = p2pTitleKey(type, tmdbId || resolvedImdb, season, episode);
+  let activeQuality = "all";
+
   panel.innerHTML = `
     <div class="tv-explorer-head">
       <div>
         <h4>${escapeHtml(title)}${year ? ` (${year})` : ""}${escapeHtml(suffix)}</h4>
-        <p class="muted">${data.imdb_id ? `IMDb: ${escapeHtml(data.imdb_id)} · ` : ""}${streams.length} torrent(s) found${errs.length ? ` · Warnings: ${escapeHtml(errs.join("; "))}` : ""}</p>
+        <p class="muted">${resolvedImdb ? `IMDb: ${escapeHtml(resolvedImdb)} · ` : ""}${streams.length} torrent(s) found${errs.length ? ` · Warnings: ${escapeHtml(errs.join("; "))}` : ""}</p>
         ${!hasLt ? `<p class="muted" style="color:var(--accent2);margin-top:4px;">Tip: install <code>libtorrent</code> for on-the-fly streaming (Ubuntu: <code>sudo apt install python3-libtorrent</code> · Windows: <code>pip install libtorrent</code>).</p>` : ""}
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn small" id="p2pFavMatchBtn">♥ Favorite</button>
         <button type="button" class="btn small ${isP2pDownloaded(titleKey) ? "is-downloaded" : ""}" id="p2pToggleTitleDl">${isP2pDownloaded(titleKey) ? "✓ Downloaded" : "Mark Downloaded"}</button>
         <button type="button" class="btn small" id="p2pPanelClose">✕ Close</button>
       </div>
+    </div>
+    <div class="p2p-quality-bar">
+      <span class="muted" style="font-size:12px;">Quality:</span>
+      <button type="button" class="btn small p2p-q-btn is-active" data-q="all">All</button>
+      <button type="button" class="btn small p2p-q-btn" data-q="4k">4K</button>
+      <button type="button" class="btn small p2p-q-btn" data-q="1080p">1080p</button>
+      <button type="button" class="btn small p2p-q-btn" data-q="720p">720p</button>
+      <button type="button" class="btn small p2p-q-btn" data-q="sd">SD</button>
     </div>
     <div class="tv-episodes-list" id="p2pStreamsList"></div>`;
 
   panel.querySelector("#p2pPanelClose").onclick = () => {
     panel.classList.add("hidden");
     panel.innerHTML = "";
+  };
+  panel.querySelector("#p2pFavMatchBtn").onclick = async () => {
+    const btn = panel.querySelector("#p2pFavMatchBtn");
+    await api("/api/streaming/favorite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tmdb_id: tmdbId || resolvedImdb,
+        imdb_id: resolvedImdb,
+        title,
+        year,
+        poster: it.poster || (it.poster_path ? `https://image.tmdb.org/t/p/w342${it.poster_path}` : null),
+        media_type: type,
+      }),
+    });
+    btn.textContent = "♥ Saved!";
+    loadWishlist();
   };
   const titleDlBtn = panel.querySelector("#p2pToggleTitleDl");
   if (titleDlBtn) {
@@ -2049,52 +2132,66 @@ async function openP2pStreams(it, title, year, season = null, episode = null) {
   }
 
   const list = panel.querySelector("#p2pStreamsList");
-  if (!streams.length) {
-    list.innerHTML = `<div class="muted">No torrents or magnet links found for this title.</div>`;
-    return;
-  }
-
-  streams.forEach((st) => {
-    const row = document.createElement("div");
-    const ihKey = st.infoHash ? `ih:${st.infoHash}` : "";
-    const dlDone = isP2pDownloaded(ihKey);
-    row.className = `p2p-stream-row${dlDone ? " is-downloaded" : ""}`;
-    row.innerHTML = `
-      <div class="p2p-stream-info">
-        <div class="p2p-stream-name">${escapeHtml(st.name || st.provider)} ${dlDone ? `<span class="stream-badge dl">✓ Downloaded</span>` : ""}</div>
-        <div class="p2p-stream-title">${escapeHtml(st.title)}</div>
-      </div>
-      <div class="p2p-stream-actions">
-        ${st.magnet && hasLt ? `<button type="button" class="btn small primary p2p-ffplay-btn">▶ Stream (ffplay)</button><button type="button" class="btn small p2p-browser-btn">▶ Browser</button>` : ""}
-        ${st.direct_url ? `<a class="btn small primary" href="${escapeHtml(st.direct_url)}" target="_blank" rel="noopener noreferrer nofollow">▶ Direct</a>` : ""}
-        ${st.magnet ? `<a class="btn small ${hasLt ? "" : "primary"} magnet-link-btn" href="${escapeHtml(st.magnet)}">🧲 Magnet</a><button type="button" class="btn small copy-magnet-btn">Copy</button>` : ""}
-      </div>`;
-    const markRowDownloaded = () => {
-      if (ihKey) setP2pDownloaded(ihKey, true);
-      if (titleKey) setP2pDownloaded(titleKey, true);
-      row.classList.add("is-downloaded");
-      if (titleDlBtn) {
-        titleDlBtn.classList.add("is-downloaded");
-        titleDlBtn.textContent = "✓ Downloaded";
-      }
-      const nameEl = row.querySelector(".p2p-stream-name");
-      if (nameEl && !nameEl.querySelector(".stream-badge.dl")) {
-        nameEl.insertAdjacentHTML("beforeend", ` <span class="stream-badge dl">✓ Downloaded</span>`);
-      }
-    };
-    row.querySelector(".p2p-ffplay-btn")?.addEventListener("click", () => { markRowDownloaded(); startP2pPlayback(st.magnet, `${title}${suffix}`, "ffplay"); });
-    row.querySelector(".p2p-browser-btn")?.addEventListener("click", () => { markRowDownloaded(); startP2pPlayback(st.magnet, `${title}${suffix}`, "browser"); });
-    row.querySelector(".magnet-link-btn")?.addEventListener("click", markRowDownloaded);
-    row.querySelector(".copy-magnet-btn")?.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(st.magnet);
-        const btn = row.querySelector(".copy-magnet-btn");
-        btn.textContent = "Copied!";
-        setTimeout(() => { btn.textContent = "Copy"; }, 1200);
-      } catch (e) {}
+  const renderRows = () => {
+    const filtered = activeQuality === "all" ? streams : streams.filter((s) => (s.quality || "sd") === activeQuality);
+    if (!filtered.length) {
+      list.innerHTML = `<div class="muted">No torrents found for quality filter "${escapeHtml(activeQuality.toUpperCase())}".</div>`;
+      return;
+    }
+    list.innerHTML = "";
+    filtered.forEach((st) => {
+      const row = document.createElement("div");
+      const ihKey = st.infoHash ? `ih:${st.infoHash}` : "";
+      const dlDone = isP2pDownloaded(ihKey);
+      const qBadge = `<span class="stream-badge">${escapeHtml((st.quality || "sd").toUpperCase())}</span>`;
+      row.className = `p2p-stream-row${dlDone ? " is-downloaded" : ""}`;
+      row.innerHTML = `
+        <div class="p2p-stream-info">
+          <div class="p2p-stream-name">${escapeHtml(st.name || st.provider)} ${qBadge} ${dlDone ? `<span class="stream-badge dl">✓ Downloaded</span>` : ""}</div>
+          <div class="p2p-stream-title">${escapeHtml(st.title)}</div>
+        </div>
+        <div class="p2p-stream-actions">
+          ${st.magnet && hasLt ? `<button type="button" class="btn small primary p2p-ffplay-btn">▶ Stream (ffplay)</button><button type="button" class="btn small p2p-browser-btn">▶ Browser</button>` : ""}
+          ${st.direct_url ? `<a class="btn small primary" href="${escapeHtml(st.direct_url)}" target="_blank" rel="noopener noreferrer nofollow">▶ Direct</a>` : ""}
+          ${st.magnet ? `<a class="btn small ${hasLt ? "" : "primary"} magnet-link-btn" href="${escapeHtml(st.magnet)}">🧲 Magnet</a><button type="button" class="btn small copy-magnet-btn">Copy</button>` : ""}
+        </div>`;
+      const markRowDownloaded = () => {
+        if (ihKey) setP2pDownloaded(ihKey, true);
+        if (titleKey) setP2pDownloaded(titleKey, true);
+        row.classList.add("is-downloaded");
+        if (titleDlBtn) {
+          titleDlBtn.classList.add("is-downloaded");
+          titleDlBtn.textContent = "✓ Downloaded";
+        }
+        const nameEl = row.querySelector(".p2p-stream-name");
+        if (nameEl && !nameEl.querySelector(".stream-badge.dl")) {
+          nameEl.insertAdjacentHTML("beforeend", ` <span class="stream-badge dl">✓ Downloaded</span>`);
+        }
+      };
+      const meta = { imdb_id: resolvedImdb, type, season, episode };
+      row.querySelector(".p2p-ffplay-btn")?.addEventListener("click", () => { markRowDownloaded(); startP2pPlayback(st.magnet, `${title}${suffix}`, "ffplay", meta); });
+      row.querySelector(".p2p-browser-btn")?.addEventListener("click", () => { markRowDownloaded(); startP2pPlayback(st.magnet, `${title}${suffix}`, "browser", meta); });
+      row.querySelector(".magnet-link-btn")?.addEventListener("click", markRowDownloaded);
+      row.querySelector(".copy-magnet-btn")?.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(st.magnet);
+          const btn = row.querySelector(".copy-magnet-btn");
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+        } catch (e) {}
+      });
+      list.appendChild(row);
     });
-    list.appendChild(row);
+  };
+
+  panel.querySelectorAll(".p2p-q-btn").forEach((qb) => {
+    qb.onclick = () => {
+      activeQuality = qb.dataset.q;
+      panel.querySelectorAll(".p2p-q-btn").forEach((b) => b.classList.toggle("is-active", b === qb));
+      renderRows();
+    };
   });
+  renderRows();
 }
 
 async function openP2pTvExplorer(it, title, year, preSeason = null, preEpisode = null) {
@@ -2347,15 +2444,18 @@ async function loadP2pLatest(force = false) {
       <div class="stream-card-actions">
         ${isEp && it.magnet && p2pHasLibtorrent ? `<button type="button" class="btn small primary ep-stream-btn">▶ Stream</button>` : ""}
         ${isEp && it.magnet ? `<a class="btn small ${p2pHasLibtorrent ? "" : "primary"} ep-mag-btn" href="${escapeHtml(it.magnet)}">🧲</a>` : ""}
-        <button type="button" class="btn small primary fetch-p2p-btn">${isEp ? "More" : "🧲 Torrents"}</button>
+        <button type="button" class="btn small primary fetch-p2p-btn">${isEp ? "More" : (isTv ? "Episodes" : "🧲 Torrents")}</button>
+        ${it.imdb_id ? `<button type="button" class="btn small fav-btn">♥</button>` : ""}
       </div>`;
 
-    const payload = { id: it.imdb_id, imdb_id: it.imdb_id, _type: isTv ? "tv" : "movie" };
+    const payload = { id: it.imdb_id, imdb_id: it.imdb_id, poster, _type: isTv ? "tv" : "movie" };
     const clickAction = () => {
       if (isEp) {
         openP2pStreams(payload, rawTitle, year, Number(it.season), Number(it.episode));
+      } else if (isTv) {
+        openP2pTvExplorer(payload, rawTitle, year);
       } else {
-        openP2pStreams(payload, rawTitle, year, isTv ? 1 : null, isTv ? 1 : null);
+        openP2pStreams(payload, rawTitle, year);
       }
     };
     card.querySelector("img, .stream-no-poster")?.addEventListener("click", (ev) => { ev.stopPropagation(); clickAction(); });
@@ -2364,10 +2464,26 @@ async function loadP2pLatest(force = false) {
     card.querySelector(".ep-stream-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       setP2pDownloaded(tKey, true);
-      startP2pPlayback(it.magnet, `${rawTitle} ${seCode}`, "ffplay");
+      startP2pPlayback(it.magnet, `${rawTitle} ${seCode}`, "ffplay", { imdb_id: it.imdb_id, type: "tv", season: Number(it.season), episode: Number(it.episode) });
     });
     card.querySelector(".ep-mag-btn")?.addEventListener("click", () => {
       setP2pDownloaded(tKey, true);
+    });
+    card.querySelector(".fav-btn")?.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      await api("/api/streaming/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tmdb_id: it.imdb_id,
+          imdb_id: it.imdb_id,
+          title: rawTitle,
+          year,
+          poster: poster || null,
+          media_type: isTv ? "tv" : "movie",
+        }),
+      });
+      loadWishlist();
     });
     container.appendChild(card);
   });

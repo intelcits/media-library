@@ -24,8 +24,8 @@ Designed and tested for **Windows 10/11** and **Ubuntu 20.04+**.
 2. **P2P & Torrents**
    - Completely independent torrent-native catalog: **Cinemeta** (*Top Movies* & *Top TV Shows*) and **EZTV** (*Latest Episodes*).
    - Multi-source torrent/magnet search across **Torrentio**, **MediaFusion**, and **YTS** (`https://ww9.yts-official.to`, editable in Settings).
-   - **On-the-fly Streaming (`libtorrent`):** When `libtorrent` is installed, downloads pieces sequentially (`set_sequential_download(True)`) and serves them via an internal HTTP `Range` (`206 Partial Content`) endpoint directly to **`ffplay`** or the inline HTML5 **`<video>`** player — with live progress, speed, and peer stats.
-   - **Wishlist & Tracking:** `♥ Favorite` wishlist integration, `🧲 Magnet` / `Copy`, and persistent `✓ Downloaded` tracking.
+   - **On-the-fly Streaming (`libtorrent`):** When `libtorrent` is installed, downloads pieces sequentially (`set_sequential_download(True)`) and serves them via an internal HTTP `Range` (`206 Partial Content`) endpoint directly to **`ffplay`** or the inline HTML5 **`<video>`** player — starting playback on partial downloads with live progress, speed, seeds/peers, inline Play/Pause/-30s/+30s/Stop controls, and **automatic Spanish (Latin American preferred, English fallback) subtitles** via OpenSubtitles v3.
+   - **Quality Filter, TV Seasons, Wishlist & Tracking:** Filter torrents by `4K`, `1080p`, `720p`, or `SD`; browse TV Shows by Season and Episode; save matches with `♥ Favorite`; and track `✓ Downloaded` torrents.
 3. **IPTV**
    - Built-in live TV from **[Free-TV/IPTV](https://github.com/Free-TV/IPTV)** and **[iptv-org/iptv](https://github.com/iptv-org/iptv)** (filterable by Country, Category, Language, or All SFW), plus custom `.m3u` / `.m3u8` playlist management.
    - Channel search, group filter, channel logos, and playback via **`ffplay`** (all streams) or **Browser HLS** (`hls.js` / native `<video>`).

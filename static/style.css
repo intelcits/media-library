@@ -437,6 +437,11 @@ body[data-theme="modern"] .detail-info {
 .p2p-stream-row.is-downloaded { border-color:#00e676; }
 .stream-badge.dl, .btn.is-downloaded { background:#08331c; color:#00e676; border-color:#00e676; }
 .p2p-stream-actions { display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap; }
+.p2p-quality-bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:8px 0 10px; }
+.p2p-q-btn.is-active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.p2p-player-controls { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:8px 10px; background:var(--panel2); border-top:1px solid var(--border); }
+.p2p-stats-pill { font-size:12px; color:var(--accent2); font-weight:600; }
+.p2p-sub-pill { font-size:12px; color:#00e676; font-weight:600; }
 @media (max-width: 640px) {
   .annunciator-grid.stream-subtabs { grid-template-columns:1fr; }
 }
