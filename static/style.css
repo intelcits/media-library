@@ -99,7 +99,7 @@ input, select, textarea, button { font-family: inherit; font-size: var(--fs-base
 .btn.big { padding:12px 22px; font-size:calc(var(--fs-base) * 16 / 15); }
 .hidden { display:none !important; }
 
-main { flex:1; min-height:0; overflow-y:auto; padding:18px; padding-bottom:110px; position:relative; z-index:1; }
+main { flex:1; min-height:0; width:100%; overflow-y:auto; padding:18px; padding-bottom:110px; position:relative; z-index:1; }
 .empty { text-align:center; color:var(--muted); padding:60px 20px; }
 
 .grid {
