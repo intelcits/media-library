@@ -1,4 +1,4 @@
-# Media Library (ML v67)
+# Media Library (ML v1.0.0)
 
 A lightweight, cross-platform **personal media center, streaming hub, P2P torrent streamer, and IPTV player** built with a strict **KISS** architecture: pure Python standard library backend (`http.server` + `sqlite3`), vanilla **HTML5 / CSS / JS** frontend, and **`ffplay` / `ffmpeg`** for native playback — with zero Node.js or heavy framework dependencies.
 

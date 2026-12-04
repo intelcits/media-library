@@ -4,7 +4,7 @@ This file tracks every release of the **Media Library** project (formerly known 
 
 Releases are cut from `release-vNN` branches and merged into `main` through a pull request.
 
-## Release v67 — 2026-12-03
+## Release v1.0.0 (v67) — 2026-12-04
 
 - **Streaming sub-tabs (Boeing 737-200 System Annunciators)**: split `#streamingView` into 5 dedicated sub-tabs (**Streams**, **P2P & Torrents**, **IPTV**, **TMDB Lists**, and **FMHY & Recommended Sites**) with all UI labels in English.
 - **Smart `S02E01` Search & On-Demand TV Explorer**: `/api/streaming/search` now parses `S02E01`, `S02`, `season N episode M`, and `tt...` IMDb IDs, supports `All`/`Movies`/`TV Shows` filtering and `S`/`E` inputs, and adds an on-demand **Episodes** explorer (`/api/streaming/tv_details`) to browse seasons and play shows, seasons, or individual episodes with optional `.vtt` subtitle URLs.
