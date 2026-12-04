@@ -445,15 +445,32 @@ function renderGenreShelves(container, cards) {
     .forEach(([genre, entries]) => appendShelf(container, genre, entries));
 }
 
+const _regionNamesEs = (typeof Intl !== "undefined" && Intl.DisplayNames)
+  ? new Intl.DisplayNames(["es"], { type: "region" })
+  : null;
+
+function _fullCountryName(codeOrName) {
+  const s = (codeOrName || "").trim();
+  if (!s) return "Desconocido";
+  if (/^[A-Za-z]{2}$/.test(s)) {
+    const upper = s.toUpperCase() === "UK" ? "GB" : s.toUpperCase();
+    try {
+      const full = _regionNamesEs ? _regionNamesEs.of(upper) : null;
+      if (full && full !== upper) return full;
+    } catch (e) {}
+  }
+  return s;
+}
+
 function renderCountryShelves(container, cards) {
   if (!cards.length) return;
   const shelves = new Map();
   cards.forEach((entry) => {
     const raw = (entry.item?.country || "").trim();
     const countries = raw
-      ? raw.split(",").map((c) => c.trim()).filter(Boolean)
-      : ["Unknown"];
-    (countries.length ? countries : ["Unknown"]).forEach((country) => {
+      ? raw.split(",").map((c) => _fullCountryName(c)).filter(Boolean)
+      : ["Desconocido"];
+    (countries.length ? countries : ["Desconocido"]).forEach((country) => {
       if (!shelves.has(country)) shelves.set(country, []);
       shelves.get(country).push(entry);
     });
