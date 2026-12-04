@@ -2056,6 +2056,9 @@ async function startP2pPlayback(magnet, title, mode = "ffplay", meta = {}) {
     ? `<select id="p2pSubSelect" title="Select subtitle" style="max-width:260px;">${subs.map((s) => `<option value="${s.idx}" ${s.idx === (res.sub_idx || 0) ? "selected" : ""}>${escapeHtml(s.label)}</option>`).join("")}</select>`
     : `<span class="muted" style="font-size:12px;">No subs found</span>`;
 
+  const isBrowserNative = /\.(mp4|m4v|webm)$/i.test(res.filename || "");
+  const browserVideoUrl = isBrowserNative ? res.stream_url : (res.web_stream_url || res.stream_url);
+
   if (player) {
     player.innerHTML = `
       <div class="player-bar-row">
@@ -2063,7 +2066,7 @@ async function startP2pPlayback(magnet, title, mode = "ffplay", meta = {}) {
         <span id="p2pStreamStats" class="p2p-stats-pill" style="margin-left:12px;">${renderStatsText(res)}</span>
         <span style="margin-left:10px;">${subSelectHtml}</span>
       </div>
-      ${mode === "browser" ? `<video id="p2pVideoEl" controls autoplay playsinline src="${escapeHtml(res.web_stream_url || res.stream_url)}" style="width:100%;max-height:480px;background:#000;display:block;">${subs.map((s) => `<track kind="subtitles" srclang="${escapeHtml(s.lang || "es")}" label="${escapeHtml(s.label)}" src="${escapeHtml(s.vtt_url)}" ${s.idx === (res.sub_idx || 0) ? "default" : ""} />`).join("")}</video>` : ""}
+      ${mode === "browser" ? `<video id="p2pVideoEl" controls autoplay playsinline src="${escapeHtml(browserVideoUrl)}" style="width:100%;max-height:480px;background:#000;display:block;">${subs.map((s) => `<track kind="subtitles" srclang="${escapeHtml(s.lang || "es")}" label="${escapeHtml(s.label)}" src="${escapeHtml(s.vtt_url)}" ${s.idx === (res.sub_idx || 0) ? "default" : ""} />`).join("")}</video>` : ""}
       <div class="p2p-player-controls">
         <button type="button" class="btn small primary" id="p2pCtrlPlayPause">${mode === "ffplay" && !curFfPaused ? "⏸ Pause" : "▶ Play"}</button>
         <button type="button" class="btn small" id="p2pCtrlBack">⏪ -30s</button>

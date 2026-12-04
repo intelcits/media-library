@@ -174,21 +174,37 @@ def debug_log(msg):
     mp_log(msg, level="DEBUG")
 
 
-def _watch_proc_stderr(proc, label):
+def _linux_desktop_env():
+    """Return an env dict with DISPLAY=:0 fallback on Linux when X11 proxy is missing/broken."""
+    if os.name == "nt":
+        return None
+    env = os.environ.copy()
+    if not env.get("DISPLAY") or Path("/tmp/.X11-unix/X0").exists():
+        # Keep existing DISPLAY unless it's empty; helper also used for retry with :0
+        env.setdefault("DISPLAY", ":0")
+    return env
+
+
+def _watch_proc_stderr(proc, label, on_display_fail=None):
     """Log stderr output and non-zero exit codes from ffplay/ffmpeg subprocesses."""
     def _runner():
         lines = []
+        display_failed = False
         try:
             if proc.stderr:
                 for raw in proc.stderr:
                     txt = raw.decode("utf-8", errors="replace").strip()
                     if txt:
                         lines.append(txt)
+                        if "No available video device" in txt or "MoTTY X11 proxy" in txt:
+                            display_failed = True
                         if len(lines) <= 25:
                             debug_log(f"{label} stderr: {txt}")
             rc = proc.wait()
             if rc != 0:
                 mp_log(f"{label} exited with code {rc}" + (f" | last={lines[-1]}" if lines else ""), level="ERROR")
+                if display_failed and on_display_fail:
+                    on_display_fail()
             else:
                 debug_log(f"{label} exited cleanly (code 0)")
         except Exception as exc:
@@ -2834,12 +2850,28 @@ class P2PStreamManager:
             cmd.append(url)
             debug_log(f"P2P ffplay spawn sid={sid}: {' '.join(cmd)}")
             try:
-                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, env=_linux_desktop_env())
                 info["ff_proc"] = proc
                 info["ff_pos"] = max(0.0, float(start_sec))
                 info["ff_start"] = time.monotonic()
                 info["ff_paused"] = False
-                _watch_proc_stderr(proc, f"P2P-ffplay[{sid}]")
+
+                def _retry_local_display():
+                    if os.name == "nt" or os.environ.get("DISPLAY") == ":0":
+                        return
+                    mp_log(f"P2P ffplay retrying with DISPLAY=:0 for sid={sid}", level="INFO")
+                    env2 = os.environ.copy()
+                    env2["DISPLAY"] = ":0"
+                    try:
+                        p2 = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, env=env2)
+                        info["ff_proc"] = p2
+                        info["ff_start"] = time.monotonic()
+                        _watch_proc_stderr(p2, f"P2P-ffplay[{sid}][:0]")
+                        threading.Thread(target=_focus_ffplay, daemon=True).start()
+                    except Exception as ex2:
+                        mp_log(f"P2P ffplay :0 retry error: {ex2}", level="ERROR")
+
+                _watch_proc_stderr(proc, f"P2P-ffplay[{sid}]", on_display_fail=_retry_local_display)
                 threading.Thread(target=_focus_ffplay, daemon=True).start()
             except FileNotFoundError:
                 mp_log(f"P2P ffplay not found: {tool_path('ffplay')}", level="ERROR")
@@ -3013,25 +3045,33 @@ class P2PStreamManager:
         return {"ok": True}
 
     def serve_web_transcode(self, handler, sid):
-        """Transcode/remux active torrent stream to H.264/AAC fragmented MP4 for browser <video>."""
+        """Remux/transcode active torrent stream to H.264/AAC fragmented MP4 for browser <video>."""
         with self.lock:
             info = self.streams.get(sid)
         if not info or not info["handle"].is_valid():
             handler.send_error(404, "Stream not found")
             return
         host = CFG.get("host") or "127.0.0.1"
+        if host in ("0.0.0.0", "::", ""):
+            host = "127.0.0.1"
         port = int(CFG.get("port") or 8765)
         src_url = f"http://{host}:{port}/api/streaming/p2p/stream?id={sid}"
+        ext = Path(info["filename"]).suffix.lower()
+        # Try fast video stream copy for .mkv/.mp4/.m4v (0% video CPU); transcode only for .avi or if copy isn't applicable
+        vcodec_args = ["-c:v", "copy"] if ext in (".mkv", ".mp4", ".m4v") else [
+            "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-vf", "scale=-2:720", "-pix_fmt", "yuv420p"
+        ]
         cmd = [
             tool_path("ffmpeg"),
             "-hide_banner", "-loglevel", "error",
             "-i", src_url,
-            "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
+            *vcodec_args,
             "-c:a", "aac", "-b:a", "128k", "-ac", "2",
             "-movflags", "frag_keyframe+empty_moov+default_base_moof",
             "-f", "mp4",
             "pipe:1",
         ]
+        debug_log(f"P2P web_stream sid={sid}: {' '.join(cmd)}")
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         except FileNotFoundError:
