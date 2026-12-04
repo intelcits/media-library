@@ -445,6 +445,24 @@ function renderGenreShelves(container, cards) {
     .forEach(([genre, entries]) => appendShelf(container, genre, entries));
 }
 
+function renderCountryShelves(container, cards) {
+  if (!cards.length) return;
+  const shelves = new Map();
+  cards.forEach((entry) => {
+    const raw = (entry.item?.country || "").trim();
+    const countries = raw
+      ? raw.split(",").map((c) => c.trim()).filter(Boolean)
+      : ["Unknown"];
+    (countries.length ? countries : ["Unknown"]).forEach((country) => {
+      if (!shelves.has(country)) shelves.set(country, []);
+      shelves.get(country).push(entry);
+    });
+  });
+  [...shelves.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, "es"))
+    .forEach(([country, entries]) => appendShelf(container, country, entries));
+}
+
 function escapeHtml(s){ return String(s ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
 async function openDetail(m) {
@@ -3009,7 +3027,7 @@ let ssImages = [];
 let ssTimer = null;
 let ssActive = false;
 let ssInterval = null;
-const ssAnims = ["ss-fade","ss-zoom","ss-slide-left","ss-slide-right"];
+const ssAnims = ["ss-fade","ss-zoom","ss-zoom-out","ss-pan-left","ss-pan-right","ss-slide-left","ss-slide-right","ss-slide-up"];
 
 async function ssLoadImages() {
   try {
@@ -3021,18 +3039,20 @@ async function ssLoadImages() {
 function ssShowNext() {
   const overlay = document.getElementById("screensaver");
   if (!overlay || !ssImages.length) return;
+  const prev = overlay.querySelector("img");
   const img = document.createElement("img");
   const path = ssImages[Math.floor(Math.random() * ssImages.length)];
   img.src = `/api/file?path=${encodeURIComponent(path)}`;
   img.className = ssAnims[Math.floor(Math.random() * ssAnims.length)];
-  overlay.innerHTML = "";
   overlay.appendChild(img);
   requestAnimationFrame(() => { img.classList.add("active"); });
+  if (prev) setTimeout(() => { try { prev.remove(); } catch (e) {} }, 1500);
 }
 
 function ssStart() {
   if (ssActive || !ssImages.length) return;
   ssActive = true;
+  document.body.classList.add("ss-active");
   const overlay = document.getElementById("screensaver");
   overlay.classList.remove("hidden");
   ssShowNext();
@@ -3042,6 +3062,7 @@ function ssStart() {
 function ssReset() {
   if (ssActive) {
     ssActive = false;
+    document.body.classList.remove("ss-active");
     const overlay = document.getElementById("screensaver");
     overlay.classList.add("hidden");
     overlay.innerHTML = "";
@@ -3088,13 +3109,22 @@ function renderStreamDetail(m, container) {
     ${m.overview ? `<p class="sd-overview">${escapeHtml(m.overview)}</p>` : ""}
     ${cast ? `<div class="sd-line"><strong>Cast:</strong> ${escapeHtml(cast)}</div>` : ""}
     ${m.trailer_key ? `<div class="sd-trailer"><iframe src="https://www.youtube.com/embed/${m.trailer_key}" allowfullscreen></iframe></div>` : ""}
-    <div><button class="btn small" id="streamDetailSearch">Search streaming</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn small" id="streamDetailSearch">Search streaming</button>
+      <button class="btn small primary" id="streamDetailP2p">Search P2P</button>
+    </div>
     </div>`;
   const btn = container.querySelector("#streamDetailSearch");
   if (btn) btn.onclick = () => {
     switchStreamSubtab("discover");
     $("streamQuery").value = m.title || "";
     $("streamSearchBtn").click();
+  };
+  const p2pBtn = container.querySelector("#streamDetailP2p");
+  if (p2pBtn) p2pBtn.onclick = () => {
+    switchStreamSubtab("p2p");
+    $("p2pQuery").value = m.title || "";
+    $("p2pSearchBtn").click();
   };
 }
 
@@ -3284,7 +3314,8 @@ function renderThemedCollection(grid, cards, entries) {
   grid.classList.remove("shelf-layout", "cinema-layout", "terminal-layout", "spotlight-layout");
   const theme = document.body.dataset.theme || "videoclub";
   if (theme === "videoclub") {
-    renderGenreShelves(grid, cards);
+    if (currentCategory === "series") renderCountryShelves(grid, cards);
+    else renderGenreShelves(grid, cards);
   } else if (theme === "cinema") {
     renderCinemaLayout(grid, entries);
   } else if (theme === "terminal") {

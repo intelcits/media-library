@@ -121,7 +121,7 @@ main { max-width: 1920px; margin: 0 auto; }
 .shelf-label::before { content: "◆"; color: #d05f5f; font-size: .7em; margin-right: 8px; }
 .shelf-count { color: #e7d3b5; font-size: .7em; white-space: nowrap; }
 .shelf-row { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 4px 3px; padding: 5px 5px 14px; transform: none; }
-.shelf-row .card { min-width: 0; position: relative; z-index: 1; background: #f1ede4; border: 4px solid #c8c0b3; border-bottom-width: 6px; border-radius: 2px; box-shadow: 0 5px 0 #777169, 0 9px 12px rgba(0,0,0,.32); transform: rotateY(0deg); }
+.shelf-row .card { min-width: 0; position: relative; z-index: 1; background: #f1ede4; border: 4px solid #c8c0b3; border-bottom-width: 6px; border-radius: 2px; box-shadow: 0 5px 0 #777169, 0 9px 12px rgba(0,0,0,.32); transform: rotateY(0deg); transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease; will-change: transform; }
 .shelf-row .card:hover { z-index: 8; transform: scale(1.38) rotateY(-4deg) rotateZ(-1deg); transform-origin: center top; box-shadow: 0 17px 0 #1a1118, 0 20px 22px rgba(0,0,0,.45); }
 .shelf-row .card .poster { aspect-ratio: 2/3; }
 .shelf-row .card .card-title { padding: 6px 6px 1px; color: #2d2927; font-size: .72em; }
