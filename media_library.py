@@ -3607,7 +3607,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 start = 0
                 end = size - 1
                 status = 200
-        debug_log(f"P2P range request sid={sid} range={range_hdr} start={start} end={end}/{total}")
         length = end - start + 1
         headers = {
             "Accept-Ranges": "bytes",
@@ -4857,9 +4856,16 @@ def main():
     mp_log("MediaLibrary starting")
     host = CFG.get("host", "127.0.0.1")
     port = int(CFG.get("port", 8765))
-    httpd = ThreadingServer((host, port), Handler)
+    try:
+        httpd = ThreadingServer((host, port), Handler)
+    except Exception as exc:
+        mp_log(f"Failed to bind {host}:{port}: {exc}", level="ERROR")
+        print(f"ERROR: Failed to bind {host}:{port}: {exc}", file=sys.stderr)
+        remove_pid_file()
+        return
     HTTPD = httpd
     url = f"http://{host}:{port}/"
+    mp_log(f"MediaLibrary listening at {url}")
     print(f"MediaLibrary running at {url}")
     print("Press Ctrl+C to stop.")
     threading.Thread(target=lambda: (time.sleep(1.0), open_browser(url)), daemon=True).start()
