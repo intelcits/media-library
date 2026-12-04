@@ -295,6 +295,22 @@
 
           <h3>My P2P Wishlist</h3>
           <div id="p2pWishlistResults" class="stream-results"></div>
+
+          <div id="p2pCacheSection" class="tv-explorer">
+            <div class="tv-explorer-head">
+              <div>
+                <h4>P2P Cache, Sharing &amp; Subtitles</h4>
+                <p id="p2pCacheSummary" class="muted">Checking disk usage…</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn small" id="p2pCacheRefreshBtn">Refresh</button>
+                <button type="button" class="btn small" id="p2pCleanSubsBtn">Clean Subtitles</button>
+                <button type="button" class="btn small" id="p2pCleanStoppedBtn">Clean Inactive Files</button>
+                <button type="button" class="btn small danger" id="p2pCleanAllBtn">Stop All &amp; Clean All</button>
+              </div>
+            </div>
+            <div id="p2pCacheList" class="tv-episodes-list" style="margin-top:8px;"></div>
+          </div>
         </div>
       </div>
     </div>

@@ -2508,10 +2508,10 @@ def _srt_to_vtt(srt_text):
     return "WEBVTT\n\n" + body
 
 
-def fetch_p2p_subtitles(imdb_id, media_type="movie", season=None, episode=None, sid="sub"):
-    """Fetch Spanish (Latin American preferred) or fallback English subtitles from OpenSubtitles v3."""
+def fetch_p2p_subtitles(imdb_id, media_type="movie", season=None, episode=None, sid="sub", limit=5):
+    """Fetch up to `limit` Spanish (Latin American preferred) or fallback English subtitles from OpenSubtitles v3."""
     if not HAS_REQUESTS or not imdb_id or not str(imdb_id).startswith("tt"):
-        return None
+        return []
     mtype = "series" if media_type in ("tv", "series") else "movie"
     if mtype == "series":
         s_num = int(season) if str(season or "").isdigit() else 1
@@ -2523,10 +2523,10 @@ def fetch_p2p_subtitles(imdb_id, media_type="movie", season=None, episode=None, 
     try:
         r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
         if r.status_code != 200:
-            return None
+            return []
         subs = r.json().get("subtitles") or []
     except Exception:
-        return None
+        return []
 
     lat_re = re.compile(r"\b(latino|latin|es-la|es-419|mx|mex|arg|argentina)\b", re.I)
     latin_spa = []
@@ -2536,48 +2536,49 @@ def fetch_p2p_subtitles(imdb_id, media_type="movie", season=None, episode=None, 
         lang = (s.get("lang") or "").lower()
         fn = f"{s.get('subtitleFileName') or ''} {s.get('movieReleaseName') or ''}"
         if lang in ("spl", "es-419", "lat") or (lang == "spa" and lat_re.search(fn)):
-            latin_spa.append(s)
+            latin_spa.append((s, "Spanish (Latin)", "es"))
         elif lang == "spa":
-            any_spa.append(s)
+            any_spa.append((s, "Spanish", "es"))
         elif lang == "eng":
-            any_eng.append(s)
+            any_eng.append((s, "English", "en"))
 
-    chosen = None
-    label = ""
-    lang_code = ""
-    if latin_spa:
-        chosen = latin_spa[0]
-        label = "Spanish (Latin)"
-        lang_code = "es"
-    elif any_spa:
-        chosen = any_spa[0]
-        label = "Spanish"
-        lang_code = "es"
-    elif any_eng:
-        chosen = any_eng[0]
-        label = "English (fallback)"
-        lang_code = "en"
-    if not chosen or not chosen.get("url"):
-        return None
+    ordered = (latin_spa + any_spa) if (latin_spa or any_spa) else any_eng
+    candidates = [c for c in ordered if c[0].get("url")][:limit]
+    if not candidates:
+        return []
 
-    try:
-        sr = requests.get(chosen["url"], headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
-        if sr.status_code != 200 or not sr.text.strip():
+    P2P_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    def _dl_one(item):
+        idx, (chosen, base_lbl, lang_code) = item
+        try:
+            sr = requests.get(chosen["url"], headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+            if sr.status_code != 200 or not sr.text.strip():
+                return None
+            srt_path = P2P_CACHE_DIR / f"{sid}_{idx}_{lang_code}.srt"
+            vtt_path = P2P_CACHE_DIR / f"{sid}_{idx}_{lang_code}.vtt"
+            srt_path.write_text(sr.text, encoding="utf-8", errors="replace")
+            vtt_path.write_text(_srt_to_vtt(sr.text), encoding="utf-8", errors="replace")
+            fname = chosen.get("subtitleFileName") or chosen.get("movieReleaseName") or f"{lang_code}_{idx + 1}.srt"
+            return {
+                "idx": idx,
+                "srt_path": str(srt_path),
+                "vtt_path": str(vtt_path),
+                "label": f"{base_lbl} #{idx + 1} · {fname[:36]}",
+                "lang": lang_code,
+                "filename": fname,
+                "vtt_url": f"/api/streaming/p2p/sub?id={sid}&idx={idx}",
+            }
+        except Exception:
             return None
-        P2P_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        srt_path = P2P_CACHE_DIR / f"{sid}_{lang_code}.srt"
-        vtt_path = P2P_CACHE_DIR / f"{sid}_{lang_code}.vtt"
-        srt_path.write_text(sr.text, encoding="utf-8", errors="replace")
-        vtt_path.write_text(_srt_to_vtt(sr.text), encoding="utf-8", errors="replace")
-        return {
-            "srt_path": str(srt_path),
-            "vtt_path": str(vtt_path),
-            "label": label,
-            "lang": lang_code,
-            "filename": chosen.get("subtitleFileName") or f"{lang_code}.srt",
-        }
-    except Exception:
-        return None
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        results = [res for res in pool.map(_dl_one, enumerate(candidates)) if res]
+    results.sort(key=lambda x: x["idx"])
+    for i, r_item in enumerate(results):
+        r_item["idx"] = i
+        r_item["vtt_url"] = f"/api/streaming/p2p/sub?id={sid}&idx={i}"
+    return results
 
 
 class P2PStreamManager:
@@ -2668,8 +2669,8 @@ class P2PStreamManager:
             handle.piece_priority(p, 7)
 
         sid = uuid.uuid4().hex[:12]
-        # Fetch Spanish (or fallback English) subtitles automatically
-        sub_info = fetch_p2p_subtitles(imdb_id, media_type, season, episode, sid) if imdb_id else None
+        # Fetch up to 5 Spanish (or fallback English) subtitles automatically
+        subs_list = fetch_p2p_subtitles(imdb_id, media_type, season, episode, sid) if imdb_id else []
 
         # Wait briefly (up to 8s) for first piece so playback starts smoothly on partial download
         buf_deadline = time.time() + 8.0
@@ -2688,7 +2689,8 @@ class P2PStreamManager:
             "file_size": file_size,
             "piece_len": piece_len,
             "last_piece": last_piece,
-            "sub": sub_info,
+            "subs": subs_list,
+            "sub_idx": 0,
             "ff_proc": None,
             "ff_paused": False,
             "ff_pos": 0.0,
@@ -2704,10 +2706,18 @@ class P2PStreamManager:
             return info["ff_pos"] + max(0.0, time.monotonic() - info["ff_start"])
         return info["ff_pos"]
 
+    def _active_sub(self, info):
+        subs = info.get("subs") or []
+        idx = int(info.get("sub_idx") or 0)
+        if 0 <= idx < len(subs):
+            return subs[idx]
+        return subs[0] if subs else None
+
     def _stream_summary(self, sid, info):
         st = info["handle"].status()
         ff_running = bool(info["ff_proc"] and info["ff_proc"].poll() is None)
-        sub = info.get("sub")
+        subs = info.get("subs") or []
+        sub = self._active_sub(info)
         return {
             "ok": True,
             "stream_id": sid,
@@ -2715,19 +2725,22 @@ class P2PStreamManager:
             "size": info["file_size"],
             "progress": round(st.progress * 100, 1),
             "download_kbps": round(st.download_rate / 1024, 1),
+            "upload_kbps": round(st.upload_rate / 1024, 1),
             "peers": st.num_peers,
             "seeds": st.num_seeds,
             "stream_url": f"/api/streaming/p2p/stream?id={sid}",
             "web_stream_url": f"/api/streaming/p2p/web_stream?id={sid}",
             "sub_label": sub["label"] if sub else None,
             "sub_lang": sub["lang"] if sub else None,
-            "sub_vtt_url": f"/api/streaming/p2p/sub?id={sid}" if sub else None,
+            "sub_vtt_url": sub["vtt_url"] if sub else None,
+            "sub_idx": int(info.get("sub_idx") or 0),
+            "subs": [{"idx": s["idx"], "label": s["label"], "lang": s["lang"], "vtt_url": s["vtt_url"]} for s in subs],
             "ffplay_playing": ff_running or info["ff_paused"],
             "ffplay_paused": info["ff_paused"],
             "ffplay_pos": round(self._ff_pos(info), 1),
         }
 
-    def ffplay_action(self, sid, action, pos=None, title=""):
+    def ffplay_action(self, sid, action, pos=None, title="", sub_idx=None):
         with self.lock:
             info = self.streams.get(sid)
         if not info or not info["handle"].is_valid():
@@ -2760,7 +2773,7 @@ class P2PStreamManager:
                 "-ss", f"{max(0.0, float(start_sec)):.2f}",
                 "-volume", str(int(CFG.get("volume") or 80)),
             ]
-            sub = info.get("sub")
+            sub = self._active_sub(info)
             if sub and sub.get("srt_path"):
                 esc = escape_sub_path(sub["srt_path"])
                 sub_size = int(CFG.get("sub_size") or 28)
@@ -2800,15 +2813,121 @@ class P2PStreamManager:
             _kill_ff()
             info["ff_paused"] = False
             info["ff_pos"] = 0.0
+        elif action == "set_sub":
+            if sub_idx is not None:
+                info["sub_idx"] = int(sub_idx)
+                if info["ff_proc"] and info["ff_proc"].poll() is None and not info["ff_paused"]:
+                    cur = self._ff_pos(info)
+                    err = _spawn_ff(cur)
+                    if err:
+                        return err
         return self._stream_summary(sid, info)
 
-    def get_sub_vtt(self, sid):
+    def get_sub_vtt(self, sid, idx=0):
         with self.lock:
             info = self.streams.get(sid)
-        if not info or not info.get("sub"):
+        if not info:
             return None
-        p = Path(info["sub"]["vtt_path"])
+        subs = info.get("subs") or []
+        if not subs:
+            return None
+        sel = subs[idx] if 0 <= idx < len(subs) else subs[0]
+        p = Path(sel["vtt_path"])
         return p.read_text(encoding="utf-8", errors="replace") if p.exists() else None
+
+    def cache_info(self):
+        P2P_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        with self.lock:
+            active = []
+            active_paths = set()
+            for sid, info in self.streams.items():
+                if info["handle"].is_valid():
+                    active.append(self._stream_summary(sid, info))
+                    active_paths.add(str(info["file_path"].resolve()))
+
+        video_bytes = 0
+        video_count = 0
+        sub_bytes = 0
+        sub_count = 0
+        other_bytes = 0
+        files_list = []
+        for root, _dirs, fnames in os.walk(P2P_CACHE_DIR):
+            for fn in fnames:
+                fp = Path(root) / fn
+                try:
+                    sz = fp.stat().st_size
+                except OSError:
+                    continue
+                ext = fp.suffix.lower()
+                is_active = str(fp.resolve()) in active_paths
+                if ext in (".srt", ".vtt"):
+                    sub_bytes += sz
+                    sub_count += 1
+                    kind = "sub"
+                elif ext in VIDEO_EXTS or sz > 5 * 1024 * 1024:
+                    video_bytes += sz
+                    video_count += 1
+                    kind = "video"
+                else:
+                    other_bytes += sz
+                    kind = "other"
+                files_list.append({
+                    "name": str(fp.relative_to(P2P_CACHE_DIR)),
+                    "size_mb": round(sz / (1024 * 1024), 2),
+                    "kind": kind,
+                    "active": is_active,
+                })
+        files_list.sort(key=lambda x: x["size_mb"], reverse=True)
+        total_bytes = video_bytes + sub_bytes + other_bytes
+        return {
+            "total_mb": round(total_bytes / (1024 * 1024), 2),
+            "video_mb": round(video_bytes / (1024 * 1024), 2),
+            "video_count": video_count,
+            "sub_mb": round(sub_bytes / (1024 * 1024), 2),
+            "sub_count": sub_count,
+            "active": active,
+            "files": files_list[:50],
+        }
+
+    def clean_cache(self, scope="stopped"):
+        P2P_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        if scope == "all":
+            with self.lock:
+                sids = list(self.streams.keys())
+            for sid in sids:
+                self.stop_stream(sid)
+            shutil.rmtree(P2P_CACHE_DIR, ignore_errors=True)
+            P2P_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            return self.cache_info()
+
+        with self.lock:
+            active_paths = {str(info["file_path"].resolve()) for info in self.streams.values() if info["handle"].is_valid()}
+            active_sids = set(self.streams.keys())
+
+        for root, dirs, fnames in os.walk(P2P_CACHE_DIR, topdown=False):
+            for fn in fnames:
+                fp = Path(root) / fn
+                ext = fp.suffix.lower()
+                if scope == "subs":
+                    if ext in (".srt", ".vtt") and not any(fn.startswith(sid + "_") for sid in active_sids):
+                        try:
+                            fp.unlink()
+                        except OSError:
+                            pass
+                elif scope == "stopped":
+                    if ext not in (".srt", ".vtt") and str(fp.resolve()) not in active_paths:
+                        try:
+                            fp.unlink()
+                        except OSError:
+                            pass
+            for d in dirs:
+                dp = Path(root) / d
+                try:
+                    if not any(dp.iterdir()):
+                        dp.rmdir()
+                except OSError:
+                    pass
+        return self.cache_info()
 
     def status(self, sid):
         with self.lock:
@@ -4005,7 +4124,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/api/streaming/p2p/sub":
             sid = (qs.get("id", [""])[0] or "").strip()
-            vtt = P2P_MANAGER.get_sub_vtt(sid)
+            try:
+                idx = int(qs.get("idx", ["0"])[0] or 0)
+            except Exception:
+                idx = 0
+            vtt = P2P_MANAGER.get_sub_vtt(sid, idx=idx)
             if vtt is None:
                 self.send_error(404, "Subtitle not found")
                 return
@@ -4015,6 +4138,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+            return
+        if path == "/api/streaming/p2p/cache":
+            self._json(P2P_MANAGER.cache_info())
             return
         if path == "/api/iptv/channels":
             source = (qs.get("source", ["freetv"])[0] or "freetv").strip().lower()
@@ -4513,7 +4639,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             action = str(data.get("action") or "").strip().lower()
             pos = data.get("pos")
             title = str(data.get("title") or "").strip()
-            self._json(P2P_MANAGER.ffplay_action(sid, action, pos=pos, title=title))
+            sub_idx = data.get("sub_idx")
+            self._json(P2P_MANAGER.ffplay_action(sid, action, pos=pos, title=title, sub_idx=sub_idx))
+            return
+        if path == "/api/streaming/p2p/cache/clean":
+            scope = str(data.get("scope") or "stopped").strip().lower()
+            self._json(P2P_MANAGER.clean_cache(scope=scope))
             return
         if path == "/api/iptv/custom":
             action = str(data.get("action") or "add").strip().lower()

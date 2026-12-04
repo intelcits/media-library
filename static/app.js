@@ -1457,6 +1457,7 @@ function switchStreamSubtab(tab) {
   });
   if (tab === "p2p") {
     loadP2pWishlist();
+    loadP2pCache();
     if (!p2pLoadedOnce) loadP2pLatest();
   }
   if (tab === "iptv" && !iptvLoadedOnce) initIptvTab();
@@ -2011,17 +2012,20 @@ async function startP2pPlayback(magnet, title, mode = "ffplay", meta = {}) {
   let curFfPos = res.ffplay_pos || 0;
   let curFfPaused = Boolean(res.ffplay_paused);
 
-  const renderStatsText = (st) => `${st.progress}% · ${st.download_kbps} KB/s · ${st.seeds ?? 0} seeds · ${st.peers} peers`;
-  const subBadge = res.sub_label ? `<span class="p2p-sub-pill">Subs: ${escapeHtml(res.sub_label)}</span>` : `<span class="muted" style="font-size:12px;">No subs found</span>`;
+  const renderStatsText = (st) => `${st.progress}% · ↓ ${st.download_kbps} KB/s · ↑ ${st.upload_kbps ?? 0} KB/s · ${st.seeds ?? 0} seeds · ${st.peers} peers`;
+  const subs = res.subs || [];
+  const subSelectHtml = subs.length
+    ? `<select id="p2pSubSelect" title="Select subtitle" style="max-width:260px;">${subs.map((s) => `<option value="${s.idx}" ${s.idx === (res.sub_idx || 0) ? "selected" : ""}>${escapeHtml(s.label)}</option>`).join("")}</select>`
+    : `<span class="muted" style="font-size:12px;">No subs found</span>`;
 
   if (player) {
     player.innerHTML = `
       <div class="player-bar-row">
         <strong style="color:#fff">${escapeHtml(res.filename || title)}</strong>
         <span id="p2pStreamStats" class="p2p-stats-pill" style="margin-left:12px;">${renderStatsText(res)}</span>
-        <span style="margin-left:10px;">${subBadge}</span>
+        <span style="margin-left:10px;">${subSelectHtml}</span>
       </div>
-      ${mode === "browser" ? `<video id="p2pVideoEl" controls autoplay playsinline src="${escapeHtml(res.web_stream_url || res.stream_url)}" style="width:100%;max-height:480px;background:#000;display:block;">${res.sub_vtt_url ? `<track kind="subtitles" srclang="${escapeHtml(res.sub_lang || "es")}" label="${escapeHtml(res.sub_label || "Subtitles")}" src="${escapeHtml(res.sub_vtt_url)}" default />` : ""}</video>` : ""}
+      ${mode === "browser" ? `<video id="p2pVideoEl" controls autoplay playsinline src="${escapeHtml(res.web_stream_url || res.stream_url)}" style="width:100%;max-height:480px;background:#000;display:block;">${subs.map((s) => `<track kind="subtitles" srclang="${escapeHtml(s.lang || "es")}" label="${escapeHtml(s.label)}" src="${escapeHtml(s.vtt_url)}" ${s.idx === (res.sub_idx || 0) ? "default" : ""} />`).join("")}</video>` : ""}
       <div class="p2p-player-controls">
         <button type="button" class="btn small primary" id="p2pCtrlPlayPause">${mode === "ffplay" && !curFfPaused ? "⏸ Pause" : "▶ Play"}</button>
         <button type="button" class="btn small" id="p2pCtrlBack">⏪ -30s</button>
@@ -2031,6 +2035,24 @@ async function startP2pPlayback(magnet, title, mode = "ffplay", meta = {}) {
       </div>`;
 
     const videoEl = player.querySelector("#p2pVideoEl");
+    const subSel = player.querySelector("#p2pSubSelect");
+    if (subSel) {
+      subSel.onchange = async () => {
+        const idx = parseInt(subSel.value, 10) || 0;
+        if (mode === "browser" && videoEl && videoEl.textTracks) {
+          for (let i = 0; i < videoEl.textTracks.length; i++) {
+            videoEl.textTracks[i].mode = (i === idx) ? "showing" : "disabled";
+          }
+        } else {
+          const r = await api("/api/streaming/p2p/ffplay_control", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: sid, action: "set_sub", sub_idx: idx }),
+          });
+          curFfPos = r.ffplay_pos || curFfPos;
+        }
+      };
+    }
     const ppBtn = player.querySelector("#p2pCtrlPlayPause");
     if (mode === "browser" && videoEl) {
       ppBtn.onclick = () => { if (videoEl.paused) { videoEl.play(); ppBtn.textContent = "⏸ Pause"; } else { videoEl.pause(); ppBtn.textContent = "▶ Play"; } };
@@ -2066,7 +2088,9 @@ async function startP2pPlayback(magnet, title, mode = "ffplay", meta = {}) {
       await api("/api/streaming/p2p/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: sid }) });
       player.classList.add("hidden");
       player.innerHTML = "";
+      loadP2pCache();
     };
+    loadP2pCache();
   }
 
   _p2pPollTimer = setInterval(async () => {
@@ -2559,6 +2583,72 @@ document.querySelectorAll(".p2p-kind-btn").forEach((btn) => {
 $("p2pPrevPage")?.addEventListener("click", () => { if (p2pPage > 1) { p2pPage--; loadP2pLatest(); } });
 $("p2pNextPage")?.addEventListener("click", () => { p2pPage++; loadP2pLatest(); });
 $("p2pRefreshBtn")?.addEventListener("click", () => loadP2pLatest(true));
+
+async function loadP2pCache() {
+  const sum = $("p2pCacheSummary");
+  const list = $("p2pCacheList");
+  if (!sum || !list) return;
+  try {
+    const d = await api("/api/streaming/p2p/cache");
+    const active = d.active || [];
+    const files = d.files || [];
+    sum.textContent = `Total: ${d.total_mb} MB · Videos: ${d.video_mb} MB (${d.video_count}) · Subtitles: ${d.sub_mb} MB (${d.sub_count}) · Active/Sharing: ${active.length}`;
+    list.innerHTML = "";
+    active.forEach((a) => {
+      const row = document.createElement("div");
+      row.className = "tv-episode-row is-highlighted";
+      row.innerHTML = `
+        <div class="tv-ep-meta">
+          <span class="stream-badge dl">ACTIVE / SHARING</span>
+          <span class="tv-ep-name">${escapeHtml(a.filename)}</span>
+          <span class="tv-ep-date">${a.progress}% · ↑ ${a.upload_kbps ?? 0} KB/s · ↓ ${a.download_kbps} KB/s · ${a.seeds ?? 0} seeds / ${a.peers} peers</span>
+        </div>
+        <button type="button" class="btn small danger">⏹ Stop</button>`;
+      row.querySelector("button").onclick = async () => {
+        await api("/api/streaming/p2p/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.stream_id }) });
+        loadP2pCache();
+      };
+      list.appendChild(row);
+    });
+    if (!active.length && !files.length) {
+      list.innerHTML = `<div class="muted">P2P cache is empty.</div>`;
+      return;
+    }
+    files.forEach((f) => {
+      const row = document.createElement("div");
+      row.className = "tv-episode-row";
+      row.innerHTML = `
+        <div class="tv-ep-meta">
+          <span class="stream-badge">${escapeHtml(f.kind.toUpperCase())}</span>
+          <span class="tv-ep-name">${escapeHtml(f.name)}</span>
+          <span class="tv-ep-date">${f.size_mb} MB${f.active ? " · Active" : ""}</span>
+        </div>`;
+      list.appendChild(row);
+    });
+  } catch (e) {
+    sum.textContent = "Could not load P2P cache status.";
+  }
+}
+
+async function cleanP2pCache(scope) {
+  if (scope === "all" && !confirm("Stop all active/sharing torrents and delete all cached P2P files & subtitles?")) return;
+  await api("/api/streaming/p2p/cache/clean", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scope }),
+  });
+  if (scope === "all") {
+    if (_p2pPollTimer) { clearInterval(_p2pPollTimer); _p2pPollTimer = null; }
+    $("p2pPlayer")?.classList.add("hidden");
+    if ($("p2pPlayer")) $("p2pPlayer").innerHTML = "";
+  }
+  loadP2pCache();
+}
+
+$("p2pCacheRefreshBtn")?.addEventListener("click", loadP2pCache);
+$("p2pCleanSubsBtn")?.addEventListener("click", () => cleanP2pCache("subs"));
+$("p2pCleanStoppedBtn")?.addEventListener("click", () => cleanP2pCache("stopped"));
+$("p2pCleanAllBtn")?.addEventListener("click", () => cleanP2pCache("all"));
 
 // ---- IPTV (Free-TV / iptv-org / Custom M3U8) ----
 const IPTV_COUNTRIES = [
