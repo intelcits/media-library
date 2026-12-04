@@ -2623,8 +2623,12 @@ class P2PStreamManager:
                     return self._stream_summary(sid, info)
 
             params = lt.parse_magnet_uri(magnet)
-            params.save_path = str(P2P_CACHE_DIR)
-            params.storage_mode = lt.storage_mode_t.storage_mode_sparse
+            if isinstance(params, dict):
+                params["save_path"] = str(P2P_CACHE_DIR)
+                params["storage_mode"] = lt.storage_mode_t.storage_mode_sparse
+            else:
+                params.save_path = str(P2P_CACHE_DIR)
+                params.storage_mode = lt.storage_mode_t.storage_mode_sparse
             handle = ses.add_torrent(params)
             handle.set_sequential_download(True)
 
@@ -2638,7 +2642,7 @@ class P2PStreamManager:
                 return {"error": "Timed out waiting for torrent metadata (no peers/seeds available)."}
             time.sleep(0.25)
 
-        ti = handle.torrent_file()
+        ti = handle.torrent_file() if hasattr(handle, "torrent_file") else handle.get_torrent_info()
         files = ti.files()
         best_idx = 0
         best_size = -1
